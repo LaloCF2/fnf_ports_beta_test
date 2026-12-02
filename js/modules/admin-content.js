@@ -1,13 +1,63 @@
 // Panel de admin — Contenido (mods, bases y scripts) y el editor.
 window.fbReady.then((FB) => {
-const { db, ref, set, update, remove } = FB;
-const { esc, fi, toast, compact, openPopup, closePopup, isAdmin } = FNF;
+const { db, ref, get, set, update, remove } = FB;
+const { esc, fi, toast, compact, openPopup, closePopup, isAdmin, store } = FNF;
 const A = window.ADMIN;
 const live = A.live;
 
-Object.assign(A.ui, { kind: 'mod', modQuery: '', cSort: 'recientes', cFilter: 'todos' });
+Object.assign(A.ui, { kind: 'mod', modQuery: '', cSort: 'recientes', cFilter: 'todos', sel: new Set() });
 const NOMBRE = { mod: 'mod', apk: 'base', script: 'script' };
 const pathOf = (id) => `${FNF.KINDS[A.kindOf(id)].path}/${id}`;
+
+// ==========================================
+// GUARDAR CON BÓVEDA
+// Secretos, borradores y programados: sus links NO se guardan en mods_custom (que lee todo el mundo),
+// sino en vault/{id}/{llave}. Las reglas de Firebase solo dejan leerlos:
+//   · programado → cuando ya llegó su hora     · secreto → con la llave del enlace de desbloqueo
+//   · borrador → solo tú
+// ==========================================
+const nuevaLlave = () => {
+  const a = new Uint8Array(18);
+  crypto.getRandomValues(a);
+  return Array.from(a, b => b.toString(36).padStart(2, '0')).join('').slice(0, 28);
+};
+const esProtegido = (d) => !!(d.draft || d.hidden || Number(d.publishAt) > Date.now());
+A.esProtegido = esProtegido;
+
+// data debe traer downloads, draft, hidden y publishAt (lo demás es opcional)
+A.guardarItem = async (kind, id, data) => {
+  const path = FNF.KINDS[kind].path;
+  const upd = {};
+  data = { ...data };
+  if (esProtegido(data)) {
+    let key = null;
+    try { key = Object.keys((await get(ref(db, `vault/${id}`))).val() || {})[0] || null; } catch (e) { /* sin bóveda todavía */ }
+    if (!key) key = nuevaLlave();
+    const caja = { downloads: data.downloads || [] };
+    if (data.draft) caja.draft = true;
+    if (Number(data.publishAt) > Date.now()) caja.publishAt = Number(data.publishAt);
+    upd[`vault/${id}`] = { [key]: caja };
+    data.downloads = null;
+    data.locked = true;
+    data.vk = data.hidden ? null : key; // la llave de los secretos solo va en el enlace de desbloqueo
+  } else {
+    upd[`vault/${id}`] = null;
+    data.locked = null;
+    data.vk = null;
+  }
+  Object.entries(data).forEach(([k, v]) => { upd[`${path}/${id}/${k}`] = v === undefined ? null : v; });
+  await update(ref(db), upd);
+  if (FNF.olvidarBoveda) FNF.olvidarBoveda(id);
+};
+
+// Los links de un elemento, estén donde estén (públicos o en la bóveda)
+A.linksDe = async (id) => {
+  const d = FNF.itemOf(id) || fullItem(A.kindOf(id), id);
+  if (!d.locked) return d.downloads || [];
+  if (FNF.olvidarBoveda) FNF.olvidarBoveda(id);
+  const v = FNF.leerBoveda ? await FNF.leerBoveda(id, d) : null;
+  return (v && v.downloads) || [];
+};
 
 // Datos combinados (archivo data + cambios del panel) de un elemento
 // (si los datos en vivo todavía no llegan, se usa la copia guardada en el celular)
@@ -32,8 +82,21 @@ A.TAB.contenido = {
       ${A.btn('plus', `Nuevo ${NOMBRE[A.ui.kind]}`, `abrirEditorMod(null, '${A.ui.kind}')`, 'btn')}
     </div>
     <div class="chips" id="ct-chips"></div>
-    ${A.note('lo que crees o edites aquí se guarda en Firebase y aparece al instante para todos, sin tocar código. "Original" regresa a lo que dice el archivo data.')}
-    <p class="adm-count" id="ct-count"></p>
+    ${A.note('lo que crees o edites aquí se guarda en Firebase y aparece al instante para todos, sin tocar código. "Original" regresa a lo que dice el archivo data. Los secretos, borradores y programados guardan sus links en la bóveda protegida.')}
+    <div class="adm-toolbar">
+      <p class="adm-count" id="ct-count"></p>
+      <label class="ct-sel-all"><input type="checkbox" onchange="adminSelTodos(this.checked)"> Seleccionar todos</label>
+    </div>
+    <div id="ct-lote" class="ct-lote glass" hidden>
+      <b></b>
+      <div class="adm-actions">
+        ${A.btn('pin', 'Fijar', "adminLote('fijar')")}${A.btn('pin', 'Desfijar', "adminLote('desfijar')")}
+        ${A.btn('star', 'NUEVO', "adminLote('nuevo')")}${A.btn('star', 'Quitar NUEVO', "adminLote('quitarnuevo')")}
+        ${A.btn('led', 'Actualizado', "adminLote('led')")}
+        ${A.btn('hide', 'Ocultar', "adminLote('ocultar')")}${A.btn('eye', 'Mostrar', "adminLote('mostrar')")}
+        ${A.btn('x', 'Quitar selección', 'adminSelTodos(false)')}
+      </div>
+    </div>
     <div id="adm-mods" class="list"></div>`;
   },
   list() {
@@ -93,6 +156,7 @@ A.TAB.contenido = {
       return `
       <article class="rep-card glass content-card" style="--rep:${x.broken ? 'var(--danger)' : d.removed || d.draft ? '#8a7f99' : 'var(--accent)'};${d.removed ? 'opacity:.7' : ''}">
         <div class="rep-head">
+          <label class="ct-sel" title="Seleccionar"><input type="checkbox" data-sel="${sid}" ${A.ui.sel.has(id) ? 'checked' : ''} onchange="adminSel('${sid}', this.checked)"></label>
           <img class="ct-thumb" src="${esc(d.img || (d.images || [])[0] || '')}" alt="" loading="lazy">
           <div class="grow"><b>${esc(d.title)}</b><small>${sid}${d.creator ? ' · por ' + esc(d.creator) : ''}${FNF.langTag(d) ? ' · ' + esc(FNF.langTag(d)) : ''}</small></div>
         </div>
@@ -120,6 +184,7 @@ A.TAB.contenido = {
         </div>
       </article>`;
     }).join('') || `<div class="empty-state">${fi('box', 48)}<p>Sin resultados.</p></div>`;
+    pintarBarraLote();
     if (!A.cache.comments) A.loadComments().then(() => { if (A.visible('contenido')) A.TAB.contenido.list(); });
   }
 };
@@ -131,7 +196,7 @@ window.adminVerContenido = (id) => {
   A.ui.kind = A.kindOf(id); A.ui.modQuery = id; A.ui.cFilter = 'todos';
   window.renderAdminTab('contenido');
 };
-window.adminElegirTipo = (kind) => { A.ui.kind = kind; A.ui.modQuery = ''; A.ui.cFilter = 'todos'; window.renderAdminTab('contenido'); };
+window.adminElegirTipo = (kind) => { A.ui.kind = kind; A.ui.modQuery = ''; A.ui.cFilter = 'todos'; A.ui.sel.clear(); window.renderAdminTab('contenido'); };
 window.adminOrdenarContenido = (s) => { A.ui.cSort = s; A.TAB.contenido.list(); };
 window.adminFiltrarContenido = (f) => { A.ui.cFilter = f; A.TAB.contenido.list(); };
 
@@ -149,10 +214,14 @@ window.adminOcultarItem = async (id, hide) => {
 // Cambia con un toque un campo de sí/no del mod (Borrador, Secreto) desde el popup
 window.adminCampoItem = async (id, campo) => {
   if (!isAdmin()) return;
-  const d = FNF.itemOf(id) || {};
+  const kind = A.kindOf(id);
+  const d = { ...fullItem(kind, id), ...(FNF.itemOf(id) || {}) };
   const nuevo = !d[campo];
   try {
-    await update(ref(db, pathOf(id)), { [campo]: nuevo || null, updatedAt: Date.now() });
+    // Al volverse secreto/borrador sus links se mueven a la bóveda (y al publicarse, regresan)
+    const downloads = await A.linksDe(id);
+    const data = { draft: d.draft || null, hidden: d.hidden || null, publishAt: Number(d.publishAt) || null, downloads, [campo]: nuevo || null, updatedAt: Date.now() };
+    await A.guardarItem(kind, id, data);
     const nombres = { draft: ['Ahora es borrador (solo tú lo ves).', 'Publicado: ya lo ven todos.'], hidden: ['Ahora es secreto (solo con el enlace).', 'Ya es visible para todos.'] };
     toast((nombres[campo] || ['Activado.', 'Desactivado.'])[nuevo ? 0 : 1], 'check');
     A.log('content:save', `${nuevo ? 'Activó' : 'Quitó'} "${campo === 'draft' ? 'borrador' : campo === 'hidden' ? 'secreto' : campo}" en "${A.allTitle(id)}"`, id);
@@ -229,10 +298,7 @@ function revisarId() {
 }
 window.edIdDesdeTitulo = () => { $('ed-id').value = idFinal(editingKind, val('ed-title')); revisarId(); avisarCambio(); };
 window.edCopiarId = () => FNF.copyText(editingId, 'ID copiado.');
-window.edCopiarEnlace = () => {
-  const d = FNF.itemOf(editingId) || {};
-  FNF.copyText(`${location.origin}${location.pathname}?${d.hidden ? 'unlock' : 'share'}=${editingId}`, 'Enlace copiado.');
-};
+window.edCopiarEnlace = () => window.adminCopiarEnlace(editingId);
 let previewTimer = null;
 const $ = (id) => document.getElementById(id);
 const val = (id) => $(id).value.trim();
@@ -286,14 +352,48 @@ function pintarVistaPrevia() {
   else if (d.publishAt && d.publishAt > Date.now()) estado.push(`⏰ Se publica el ${FNF.fmtDateTime(d.publishAt)}`);
   else estado.push(editingId ? '✅ Publicado' : '🆕 Se publicará al guardar');
   if (d.hidden) estado.push('🔒 Secreto');
+  if (esProtegido(d)) estado.push('🛡️ Links protegidos');
   if (cambios) estado.push('<b>● Cambios sin guardar</b>');
   $('ed-status').innerHTML = estado.join(' · ');
+  pintarChecklist(d);
+  // Ojo: si el mod viene del archivo data-*.js, sus links también están en ese archivo (público en GitHub)
+  const enArchivo = editingId && (A.baseOf(editingKind)[editingId] || {});
+  const linksEnArchivo = enArchivo && (enArchivo.downloads || []).length;
+  const aviso = $('ed-dl-aviso');
+  if (!cargandoLinks) {
+    aviso.hidden = !(esProtegido(d) && linksEnArchivo);
+    if (!aviso.hidden) aviso.innerHTML = `${fi('alert', 16)} Este ${NOMBRE[editingKind]} viene del archivo <b>${FNF.KINDS[editingKind].data === 'MOD_DATA' ? 'data-mods.js' : FNF.KINDS[editingKind].data === 'APK_DATA' ? 'data-apks.js' : 'data-scripts.js'}</b>, y ahí sus links son públicos. Para que de verdad sean secretos, bórralos de ese archivo (aquí ya quedan guardados en la bóveda).`;
+  }
 }
 const avisarCambio = () => {
   cambios = true;
   clearTimeout(previewTimer);
   previewTimer = setTimeout(pintarVistaPrevia, 150);
+  respaldar();
 };
+
+// Lista "¿Está listo para publicar?" (se actualiza mientras escribes)
+function pintarChecklist(d) {
+  const isMod = editingKind === 'mod';
+  const imgs = d.images || (d.img ? [d.img] : []);
+  const items = [
+    [!!d.img, 'Portada', 'ed-s-media'],
+    [String(d.desc || '').length >= 40, 'Descripción de al menos 40 letras', 'ed-s-info'],
+    [(d.downloads || []).length > 0 || cargandoLinks, 'Al menos un link de descarga', 'ed-s-dl'],
+    [(d.downloads || []).length > 1 || cargandoLinks, 'Un link de respaldo (por si uno se cae)', 'ed-s-dl', true],
+    [imgs.length > 1, 'Capturas (2 o más imágenes)', 'ed-s-media', true],
+    ...(isMod ? [[!!d.ram, 'RAM mínima', 'ed-mod-fields'], [!!d.size, 'Tamaño', 'ed-mod-fields'], [!!d.engine, 'Motor', 'ed-mod-fields']] : []),
+    [!!d.creator, 'Créditos al creador original', 'ed-s-credits', true],
+    [!!(d.tags || []).length, 'Etiquetas (ayudan al buscador)', 'ed-s-info', true]
+  ];
+  const listos = items.filter(x => x[0]).length;
+  const obligatorios = items.filter(x => !x[3] && !x[0]);
+  $('ed-checklist').innerHTML = `
+    <div class="ed-ck-head"><b>${obligatorios.length ? '✏️ Falta algo importante' : listos === items.length ? '🏆 ¡Perfecto!' : '✅ Listo para publicar'}</b>
+      <span>${listos}/${items.length}</span></div>
+    <div class="progress"><div style="width:${Math.round(listos / items.length * 100)}%"></div></div>
+    <ul>${items.map(([ok, txt, sec, opc]) => `<li class="${ok ? 'ok' : opc ? 'opc' : 'falta'}" data-ir="${sec}">${ok ? '✅' : opc ? '➖' : '⚠️'} ${txt}${!ok && opc ? ' <small>(recomendado)</small>' : ''}</li>`).join('')}</ul>`;
+}
 
 // Escuchas del editor (una sola vez)
 (() => {
@@ -325,30 +425,92 @@ const avisarCambio = () => {
   });
 })();
 
+// ---- Respaldo automático del editor (si se cierra la página o el popup sin guardar, se puede recuperar) ----
+const claveRespaldo = () => editingId ? `${editingKind}:${editingId}` : `nuevo:${editingKind}`;
+let respaldoTimer = null;
+const respaldar = () => {
+  clearTimeout(respaldoTimer);
+  respaldoTimer = setTimeout(() => {
+    if (!$('mod-editor-popup').classList.contains('show') || cargandoLinks) return;
+    store.setJson('fnf_ed_respaldo', { clave: claveRespaldo(), ts: Date.now(), data: leerFormulario() });
+  }, 800);
+};
+const borrarRespaldo = () => { clearTimeout(respaldoTimer); store.remove('fnf_ed_respaldo'); };
+let cargandoLinks = false;     // los links protegidos todavía vienen de la bóveda
+let pedidoLinks = 0;
+
 window.abrirEditorMod = (id, kind, origen) => {
   if (!isAdmin()) return;
   editingId = id || null;
   editingKind = kind || (id ? A.kindOf(id) : 'mod');
   const src = id || origen;
-  const d = src ? fullItem(editingKind, src) : {};
+  const d = src ? { ...fullItem(editingKind, src), ...(FNF.itemOf(src) || {}) } : {};
   duplicando = origen || null;
   const nombre = { mod: 'mod', apk: 'base', script: 'script' }[editingKind];
   $('editor-title').textContent = id ? `Editar: ${d.title || id}` : origen ? `Duplicar: ${d.title}` : `Nuevo ${nombre}`;
   $('ed-mod-fields').hidden = editingKind !== 'mod';
   document.querySelector('#ed-jump [data-ir="ed-mod-fields"]').hidden = editingKind !== 'mod';
-
-  const setV = (k, v) => { $(k).value = v || ''; };
-  setV('ed-title', origen ? `${d.title} (copia)` : d.title);
-  setV('ed-desc', d.desc); setV('ed-version', d.version);
-  setV('ed-engine', d.engine); setV('ed-ram', d.ram); setV('ed-size', d.size);
-  setV('ed-creator', d.creator); setV('ed-creator-link', d.creatorLink);
-  // ID: se elige al crear; si ya existe, solo se muestra (cambiarlo rompería sus descargas y comentarios)
   $('ed-id-new').hidden = !!id;
   $('ed-id-old').hidden = !id;
   $('ed-id').value = '';
   $('ed-id-pre').textContent = '?share=';
   if (id) $('ed-id-actual').textContent = id;
   revisarId();
+  ['ed-opt-led', 'ed-opt-bell', 'ed-opt-pin'].forEach(k => { $(k).checked = false; });
+  $('ed-opt-new').checked = !id; // lo nuevo se marca como NUEVO (puedes quitarlo)
+  $('ed-gb').value = '';
+  $('ed-dl-check').innerHTML = '';
+
+  rellenar(d, origen);
+
+  // Links protegidos (secreto / borrador / programado): se traen de la bóveda. Mientras, no se puede guardar.
+  cargandoLinks = false;
+  if (d.locked && src) {
+    cargandoLinks = true;
+    listaDls.set([]);
+    $('ed-dl-aviso').hidden = false;
+    $('ed-dl-aviso').innerHTML = `${fi('lock', 16)} Cargando los links protegidos…`;
+    const yo = ++pedidoLinks;
+    A.linksDe(src).then(lista => {
+      if (yo !== pedidoLinks) return; // ya abriste otro mod (o recuperaste un respaldo)
+      cargandoLinks = false;
+      listaDls.set(lista.length ? lista.map(x => ({ name: x.name, link: x.link, plat: x.plat || '' })) : [{ name: 'Descarga', link: '' }]);
+      pintarVistaPrevia();
+    }).catch(() => {
+      cargandoLinks = false;
+      $('ed-dl-aviso').innerHTML = `${fi('alert', 16)} No se pudieron leer los links protegidos. Cierra y vuelve a abrir el editor.`;
+    });
+  }
+
+  cambios = false;
+  pintarVistaPrevia();
+  $('ed-body').scrollTop = 0;
+  openPopup('mod-editor-popup');
+  setTimeout(() => { const pc = document.querySelector('#mod-editor-popup .popup-content'); if (pc) pc.scrollTop = 0; }, 50);
+
+  // ¿Quedaron cambios sin guardar la última vez?
+  const resp = store.json('fnf_ed_respaldo', null);
+  if (resp && resp.clave === claveRespaldo() && resp.data && Date.now() - resp.ts < 7 * 864e5 && (!d.updatedAt || resp.ts > d.updatedAt)) {
+    setTimeout(() => {
+      if (confirm(`Tienes cambios sin guardar de ${FNF.timeAgo(resp.ts)} en "${resp.data.title || 'sin título'}". ¿Recuperarlos?`)) {
+        pedidoLinks++;
+        cargandoLinks = false;
+        rellenar({ ...resp.data, downloads: resp.data.downloads }, null);
+        cambios = true;
+        pintarVistaPrevia();
+        toast('Cambios recuperados. Revisa y dale Guardar.', 'refresh');
+      } else borrarRespaldo();
+    }, 350);
+  }
+};
+
+// Pone los datos de un mod en el formulario
+function rellenar(d, origen) {
+  const setV = (k, v) => { $(k).value = v || ''; };
+  setV('ed-title', origen ? `${d.title} (copia)` : d.title);
+  setV('ed-desc', d.desc); setV('ed-version', d.version);
+  setV('ed-engine', d.engine); setV('ed-ram', d.ram); setV('ed-size', d.size);
+  setV('ed-creator', d.creator); setV('ed-creator-link', d.creatorLink);
   // Pestañas del popup (los mods de antes con "Qué cambió" lo traen como pestaña Cambios)
   // (Info, Descargas, Capturas y Chat también vienen en la lista y se pueden quitar u ordenar)
   const tabs = FNF.configPestanas ? FNF.configPestanas(d) : [];
@@ -362,8 +524,6 @@ window.abrirEditorMod = (id, kind, origen) => {
   $('ed-draft').checked = origen ? true : !!d.draft;
   tipoNota = d.noteType || 'warn';
   $('ed-note-type').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === tipoNota));
-  ['ed-opt-led', 'ed-opt-bell', 'ed-opt-pin'].forEach(k => { $(k).checked = false; });
-  $('ed-opt-new').checked = !id; // lo nuevo se marca como NUEVO (puedes quitarlo)
 
   // Imágenes y descargas: cada una en su caja
   const portada = d.img || (d.images || [])[0] || '';
@@ -377,19 +537,16 @@ window.abrirEditorMod = (id, kind, origen) => {
   if (!listaDls) listaDls = FNF.Filas($('ed-downloads-list'), 'descarga', dls, avisarCambio, { vacio: 'Sin descargas todavía.', max: 12, plataformas });
   else listaDls.set(dls.length ? dls : []);
   if (!dls.length) listaDls.set([{ name: 'Descarga', link: '' }]);
-
-  cambios = false;
-  pintarVistaPrevia();
-  $('ed-body').scrollTop = 0;
-  openPopup('mod-editor-popup');
-  setTimeout(() => { const pc = document.querySelector('#mod-editor-popup .popup-content'); if (pc) pc.scrollTop = 0; }, 50);
-};
+  $('ed-dl-aviso').hidden = true;
+}
 window.adminDuplicarItem = (id) => window.abrirEditorMod(null, A.kindOf(id), id);
 
 // Cerrar: si hay cambios sin guardar, pregunta antes
 window.cerrarEditorMod = () => {
   if (cambios && !confirm('Tienes cambios sin guardar. ¿Salir de todas formas?')) return;
   cambios = false;
+  pedidoLinks++;
+  borrarRespaldo();
   closePopup('mod-editor-popup');
 };
 
@@ -413,6 +570,7 @@ window.edFechaRapida = (cual) => {
 };
 
 window.guardarMod = async (comoBorrador) => {
+  if (cargandoLinks) return toast('Espera un segundo: todavía se están cargando los links protegidos.', 'clock');
   if (comoBorrador === true) $('ed-draft').checked = true;
   const d = leerFormulario();
   const malDl = listaDls.invalidas()[0];
@@ -441,13 +599,14 @@ window.guardarMod = async (comoBorrador) => {
   const btn = $('btn-guardar-mod');
   btn.disabled = true;
   try {
-    await update(ref(db, `${FNF.KINDS[editingKind].path}/${id}`), data);
+    await A.guardarItem(editingKind, id, data);
+    borrarRespaldo();
     // Opciones de "Al guardar…"
     const extras = [];
     if ($('ed-opt-new').checked) extras.push(set(ref(db, `new_mods_status/card-${id}`), true));
     if ($('ed-opt-led').checked) extras.push(set(ref(db, `updates_led/${id}`), Date.now()));
     if ($('ed-opt-pin').checked) extras.push(set(ref(db, `pinned_mods/${id}`), true));
-    if ($('ed-opt-bell').checked && !d.draft) {
+    if ($('ed-opt-bell').checked && !d.draft && !d.hidden) { // un secreto no se anuncia en la campana
       const nid = 'notif_' + Date.now();
       const cuando = d.publishAt || Date.now();
       const aviso = { id: nid, modId: id, texto: editingId ? `¡${d.title} se actualizó! Toca para verlo.` : `¡${d.title} ya está disponible! Toca para verlo.`,
@@ -467,6 +626,155 @@ window.guardarMod = async (comoBorrador) => {
     toast('No se pudo guardar. ¿Tienes la sesión de admin abierta?', 'alert');
   } finally {
     btn.disabled = false;
+  }
+};
+
+// ==========================================
+// HERRAMIENTAS DEL EDITOR
+// ==========================================
+// Llama al Worker de Cloudflare con tu sesión de admin (revisar links, GameBanana, subir imágenes)
+A.llamarWorker = async (body) => {
+  const url = window.urlWorker ? window.urlWorker() : '';
+  if (!url) throw new Error('Primero configura el Worker en Panel → Avisos → Telegram.');
+  const token = await window.tokenSesion();
+  if (!token) throw new Error('Tu sesión expiró. Vuelve a entrar con Google.');
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...body, token }) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) throw new Error(data.error || `El Worker respondió ${res.status}. ¿Ya pegaste el nuevo tools/telegram-worker.js?`);
+  return data;
+};
+
+// Prueba todos los links de este mod (sin salir del editor)
+window.edProbarLinks = async () => {
+  const dls = listaDls.get().filter(r => /^https?:\/\//i.test(r.link || ''));
+  const box = $('ed-dl-check');
+  if (!dls.length) return toast('No hay links https:// para probar.', 'link');
+  box.innerHTML = `<p class="adm-count">${fi('search', 16)} Probando ${dls.length} link(s)…</p>`;
+  try {
+    const { results = [] } = await A.llamarWorker({ check: dls.map(r => r.link) });
+    const ic = { ok: '✅', caido: '❌', dudoso: '❔' };
+    box.innerHTML = `<ul class="ed-ck-links">${dls.map((r, i) => {
+      const x = results[i] || {};
+      return `<li class="${esc(x.estado || 'dudoso')}">${ic[x.estado] || '❔'} <b>${esc(r.name || 'Descarga')}</b><small>${esc(x.motivo || 'No se pudo verificar')}</small></li>`;
+    }).join('')}</ul>`;
+  } catch (err) {
+    box.innerHTML = `<p class="tg-result bad">${esc(err.message)}</p>`;
+  }
+};
+
+// Rellena título, creador, descripción, imágenes y el link desde una página de GameBanana
+window.edDesdeGameBanana = async () => {
+  const url = val('ed-gb');
+  if (!/gamebanana\.com\/(mods|wips|tools|sounds|wips)\/\d+/i.test(url)) return toast('Pega un enlace de GameBanana, ej: https://gamebanana.com/mods/123456', 'alert');
+  const btn = $('ed-gb-btn');
+  btn.disabled = true;
+  try {
+    const { gb = {} } = await A.llamarWorker({ gb: url });
+    const llenos = [];
+    const poner = (campo, v, max) => { if (v && !val(campo)) { $(campo).value = String(v).slice(0, max); llenos.push(campo); } };
+    poner('ed-title', gb.title, 80);
+    poner('ed-creator', gb.creator, 60);
+    poner('ed-creator-link', gb.creatorLink, 300);
+    poner('ed-desc', gb.desc, 1500);
+    const actuales = listaImgs.get().map(r => r.url);
+    const nuevas = (gb.images || []).filter(u => /^https:\/\//.test(u) && !actuales.includes(u)).slice(0, 12 - actuales.length);
+    if (nuevas.length) listaImgs.set([...actuales, ...nuevas].map(u => ({ url: u })));
+    const limpio = url.split(/[?#]/)[0];
+    if (!listaDls.get().some(r => /gamebanana\.com/i.test(r.link || ''))) {
+      const filas = listaDls.get().filter(r => r.link);
+      listaDls.set([...filas, { name: 'Descarga (GameBanana)', link: limpio, plat: '' }]);
+    }
+    avisarCambio();
+    toast(`Listo: ${llenos.length} campo(s) y ${nuevas.length} imagen(es) de GameBanana. Lo que ya tenías escrito no se tocó.`, 'sparkle');
+  } catch (err) {
+    toast('GameBanana: ' + err.message, 'alert');
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+// Formato rápido de la descripción: **negrita** o lista con "- "
+window.edFormato = (tipo) => {
+  const tx = $('ed-desc');
+  const [a, z] = [tx.selectionStart, tx.selectionEnd];
+  const sel = tx.value.slice(a, z);
+  let nuevo;
+  if (tipo === 'b') nuevo = `**${sel || 'texto'}**`;
+  else nuevo = (sel || 'Punto de la lista').split('\n').map(l => (l.startsWith('- ') ? l : `- ${l}`)).join('\n');
+  if (tipo === 'lista' && a > 0 && tx.value[a - 1] !== '\n') nuevo = '\n' + nuevo;
+  tx.value = tx.value.slice(0, a) + nuevo + tx.value.slice(z);
+  tx.focus();
+  tx.setSelectionRange(a + nuevo.length, a + nuevo.length);
+  avisarCambio();
+};
+
+// Descripción automática con el estilo de siempre
+window.edDescAuto = () => {
+  const d = leerFormulario();
+  const plats = plataformas().map(p => p.name.trim()).filter(Boolean);
+  const motor = editingKind === 'mod' ? (d.engine || 'Psych Engine') : '';
+  const txt = editingKind === 'mod'
+    ? `Friday Night Funkin' FNF' ${d.title || '(título)'} Port ${motor} Optimizado Para (${plats.length ? plats.join('/') : 'Pc/Android'}).`
+    : `${d.title || '(título)'}${d.version ? ` · ${d.version.split('\n')[0]}` : ''}. Optimizado para celulares de todas las gamas.`;
+  if (val('ed-desc') && !confirm('¿Reemplazar la descripción por una automática?')) return;
+  $('ed-desc').value = txt;
+  avisarCambio();
+};
+
+// Atajos: Ctrl+S guarda · tocar un punto de la lista "antes de publicar" lleva a esa parte
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && $('mod-editor-popup').classList.contains('show')) {
+    e.preventDefault();
+    window.guardarMod();
+  }
+});
+$('ed-checklist').addEventListener('click', (e) => {
+  const li = e.target.closest('[data-ir]');
+  const sec = li && $(li.dataset.ir);
+  if (sec) { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); sec.classList.add('ed-flash'); setTimeout(() => sec.classList.remove('ed-flash'), 1600); }
+});
+
+// ==========================================
+// ACCIONES EN LOTE (Contenido → seleccionar varios)
+// ==========================================
+window.adminSel = (id, on) => {
+  if (on) A.ui.sel.add(id); else A.ui.sel.delete(id);
+  pintarBarraLote();
+};
+window.adminSelTodos = (on) => {
+  document.querySelectorAll('#adm-mods [data-sel]').forEach(cb => { cb.checked = on; if (on) A.ui.sel.add(cb.dataset.sel); else A.ui.sel.delete(cb.dataset.sel); });
+  pintarBarraLote();
+};
+function pintarBarraLote() {
+  const bar = $('ct-lote');
+  if (!bar) return;
+  const n = A.ui.sel.size;
+  bar.hidden = !n;
+  bar.querySelector('b').textContent = `${n} seleccionado(s)`;
+}
+window.adminLote = async (accion) => {
+  const ids = [...A.ui.sel];
+  if (!ids.length) return;
+  const nombres = { ocultar: 'Ocultar', mostrar: 'Mostrar', fijar: 'Fijar', desfijar: 'Desfijar', nuevo: 'Marcar NUEVO', quitarnuevo: 'Quitar NUEVO', led: 'Marcar actualizado' };
+  if (!confirm(`¿${nombres[accion]} ${ids.length} elemento(s)?`)) return;
+  const upd = {};
+  ids.forEach(id => {
+    if (accion === 'ocultar') upd[`${pathOf(id)}/removed`] = true;
+    if (accion === 'mostrar') upd[`${pathOf(id)}/removed`] = null;
+    if (accion === 'fijar') upd[`pinned_mods/${id}`] = true;
+    if (accion === 'desfijar') upd[`pinned_mods/${id}`] = null;
+    if (accion === 'nuevo') upd[`new_mods_status/card-${id}`] = true;
+    if (accion === 'quitarnuevo') upd[`new_mods_status/card-${id}`] = null;
+    if (accion === 'led') upd[`updates_led/${id}`] = Date.now();
+  });
+  try {
+    await update(ref(db), upd);
+    A.log('content:bulk', `${nombres[accion]} en lote: ${ids.length} elemento(s)`);
+    toast(`Listo: ${nombres[accion].toLowerCase()} (${ids.length}).`, 'check');
+    A.ui.sel.clear();
+    A.TAB.contenido.list();
+  } catch (err) {
+    toast('No se pudo hacer el cambio en lote.', 'alert');
   }
 };
 }).catch(err => console.error(err));

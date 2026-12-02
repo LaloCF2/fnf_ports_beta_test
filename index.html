@@ -14,12 +14,13 @@
   <meta property="og:locale" content="es_MX">
   <meta property="og:title" content="FNF' Ports Mobile">
   <meta property="og:description" content="Los mejores ports de Friday Night Funkin' para móvil: bases, mods y scripts optimizados para todas las gamas.">
-  <meta property="og:url" content="https://lalocf2.github.io/fnf_ports/">
-  <meta property="og:image" content="https://lalocf2.github.io/fnf_ports/assets/icons/logo512.png">
+  <meta property="og:url" content="https://lalocf-ports.xubi.org/">
+  <meta property="og:image" content="https://lalocf-ports.xubi.org/assets/icons/logo512.png">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="FNF' Ports Mobile">
   <meta name="twitter:description" content="Los mejores ports de Friday Night Funkin' para móvil.">
-  <meta name="twitter:image" content="https://lalocf2.github.io/fnf_ports/assets/icons/logo512.png">
+  <meta name="twitter:image" content="https://lalocf-ports.xubi.org/assets/icons/logo512.png">
+  <link rel="canonical" href="https://lalocf-ports.xubi.org/">
 
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://fnf-mobile-lalocf-default-rtdb.firebaseio.com" crossorigin>
@@ -304,7 +305,7 @@
     </main>
 
     <footer>
-      <div>© <span id="year"></span> LaloCF · <span id="footer-version">v7.3.0</span></div>
+      <div>© <span id="year"></span> LaloCF · <span id="footer-version">v7.4.0</span></div>
       <nav class="footer-links" aria-label="Legal">
         <a href="privacidad.html" data-es="Política de privacidad" data-en="Privacy Policy">Política de privacidad</a>
         <a href="terminos.html" data-es="Términos de uso" data-en="Terms of Use">Términos de uso</a>
@@ -572,7 +573,7 @@
       </div>
 
       <button class="btn btn-ghost btn-block" onclick="resetSettings()"><i data-fi="refresh" data-size="18"></i> <span data-es="Restablecer por defecto" data-en="Reset to default">Restablecer por defecto</span></button>
-      <p class="auth-legal" style="text-align:center">FNF' Ports Mobile · <span class="app-version">v7.3.0</span></p>
+      <p class="auth-legal" style="text-align:center">FNF' Ports Mobile · <span class="app-version">v7.4.0</span></p>
     </div>
   </div>
 
@@ -607,9 +608,17 @@
   <div id="update-popup" class="popup">
     <div class="popup-content popup-center">
       <span class="tile-icon" style="width:64px;height:64px;margin:6px auto 12px;background:var(--accent-grad);color:#fff;border-radius:20px"><svg class="icon icon-lg"><use href="#i-sparkle"/></svg></span>
-      <h2 class="popup-title" id="update-title">Versión 7.3.0</h2>
+      <h2 class="popup-title" id="update-title">Versión 7.4.0</h2>
       <p class="popup-sub" data-es="Novedades de esta versión:" data-en="What's new:">Novedades de esta versión:</p>
       <ul class="feature-list" style="text-align:left;margin-bottom:20px">
+        <li><span class="fi"><svg class="icon icon-sm"><use href="#i-download"/></svg></span>
+          <span data-es="<b>Sin sesión:</b> ya puedes ver los mods y hacer 1 descarga de prueba." data-en="<b>No account:</b> browse mods and make 1 trial download."><b>Sin sesión:</b> ya puedes ver los mods y hacer 1 descarga de prueba.</span></li>
+        <li><span class="fi"><svg class="icon icon-sm"><use href="#i-sparkle"/></svg></span>
+          <span data-es="<b>Pestañas más fluidas:</b> cambiar entre Info, Descargas y Chat ya no se traba." data-en="<b>Smoother tabs:</b> switching Info, Downloads and Chat no longer glitches."><b>Pestañas más fluidas:</b> cambiar entre Info, Descargas y Chat ya no se traba.</span></li>
+        <li><span class="fi"><svg class="icon icon-sm"><use href="#i-lock"/></svg></span>
+          <span data-es="<b>Más seguridad:</b> los mods secretos y los programados quedan protegidos." data-en="<b>More security:</b> secret and scheduled mods are now protected."><b>Más seguridad:</b> los mods secretos y los programados quedan protegidos.</span></li>
+        <li><span class="fi"><svg class="icon icon-sm"><use href="#i-bolt"/></svg></span>
+          <span data-es="<b>Más rápida:</b> la página carga menos código en tu celular." data-en="<b>Faster:</b> the page loads less code on your phone."><b>Más rápida:</b> la página carga menos código en tu celular.</span></li>
       </ul>
       <button class="btn btn-block" onclick="closeUpdatePopup()" data-es="¡Aceptar!" data-en="OK!">¡Aceptar!</button>
     </div>
@@ -734,6 +743,12 @@
 
         <section class="ed-section" id="ed-s-info">
           <h4 class="ed-head"><svg class="icon ic" style="width:18px;height:18px"><use href="#i-box"/></svg> Información básica</h4>
+          <!-- Rellenar desde GameBanana (lo hace el Worker; solo llena lo que esté vacío) -->
+          <div class="ed-gb">
+            <label class="label" for="ed-gb">⚡ Rellenar desde GameBanana (opcional)</label>
+            <div class="fr-line"><input id="ed-gb" class="field" inputmode="url" placeholder="https://gamebanana.com/mods/123456" autocomplete="off">
+              <button type="button" class="btn btn-soft btn-sm" id="ed-gb-btn" onclick="edDesdeGameBanana()">Traer datos</button></div>
+          </div>
           <label class="label" for="ed-title">Título <span class="ed-count" id="ed-title-n"></span></label>
           <input id="ed-title" class="field" maxlength="80" placeholder="Ej: Vs Matt V3">
           <!-- ID: lo eliges al crear (sale en el enlace para compartir); después ya no cambia -->
@@ -748,6 +763,11 @@
             <button type="button" class="btn btn-soft btn-sm" onclick="edCopiarEnlace()">Copiar enlace</button>
           </div>
           <label class="label" for="ed-desc">Descripción <span class="ed-count" id="ed-desc-n"></span></label>
+          <div class="ed-quick ed-fmt"><span>Formato:</span>
+            <button type="button" onclick="edFormato('b')"><b>B</b> Negrita</button>
+            <button type="button" onclick="edFormato('lista')">• Lista</button>
+            <button type="button" onclick="edDescAuto()">✨ Automática</button>
+          </div>
           <textarea id="ed-desc" class="field ed-tall" maxlength="1500" placeholder="De qué trata, qué trae y para qué celulares está optimizado"></textarea>
           <div class="editor-grid">
             <div><label class="label" for="ed-version">Compatibilidad / versión</label><input id="ed-version" class="field" placeholder="Psych Engine 0.7.3 (Android/iOS)"></div>
@@ -804,6 +824,7 @@
             <p class="note"><b>NOTA:</b> si agregas plataformas, en Descargas sale una fila con ellas y cada link de abajo elige la suya. Si una no tiene links, se muestra su mensaje (ej: "Pronto estará para iOS"). Cada quien ve primero la de su celular.</p>
           </div>
           <label class="label">Links de descarga</label>
+          <p class="ed-dl-aviso" id="ed-dl-aviso" hidden></p>
           <div id="ed-downloads-list"></div>
           <div class="ed-quick">
             <span>Agregar rápido:</span>
@@ -812,6 +833,8 @@
             <button type="button" onclick="edDescargaRapida('MEGA')">+ MEGA</button>
             <button type="button" onclick="edDescargaRapida('GameBanana')">+ GameBanana</button>
           </div>
+          <button type="button" class="btn btn-soft btn-sm" onclick="edProbarLinks()"><svg class="icon icon-sm"><use href="#i-search"/></svg> Probar todos los links</button>
+          <div id="ed-dl-check"></div>
           <p class="note"><b>NOTA:</b> cada descarga en su caja: el texto del botón y su enlace. Con 🔗 lo abres para probar que funcione.</p>
         </section>
 
@@ -835,6 +858,8 @@
 
         <section class="ed-section" id="ed-s-pub">
           <h4 class="ed-head"><svg class="icon ic" style="width:18px;height:18px"><use href="#i-lock"/></svg> Publicar</h4>
+          <!-- ¿Está listo? (se actualiza mientras escribes; toca un punto para ir ahí) -->
+          <div class="ed-checklist" id="ed-checklist"></div>
           <label class="setting-row" style="border:0;padding:4px 0"><span>Borrador <small>Guardado pero sin publicar: solo tú lo ves</small></span>
             <span class="switch"><input type="checkbox" id="ed-draft"><span></span></span></label>
           <label class="setting-row" style="border:0;padding:4px 0"><span>Secreto <small>Solo se ve con el enlace de desbloqueo</small></span>
@@ -878,6 +903,9 @@
         <button type="button" data-ir="he-s-textos">📝 Textos</button>
         <button type="button" data-ir="he-s-launch" data-for="cuenta destacado">🚀 Lanzamiento</button>
         <button type="button" data-ir="he-s-media" data-for="aviso texto imagen destacado">🖼️ Imágenes</button>
+        <button type="button" data-ir="he-s-progreso" data-for="progreso">📊 Progreso</button>
+        <button type="button" data-ir="he-s-lista" data-for="lista">✅ Lista</button>
+        <button type="button" data-ir="he-s-mods" data-for="mods">🎮 Mods</button>
         <button type="button" data-ir="he-s-links">🔗 Botones</button>
         <button type="button" data-ir="he-s-style">🎨 Estilo</button>
         <button type="button" data-ir="he-s-vis">👀 Quién lo ve</button>
@@ -917,10 +945,10 @@
         <section class="ed-section" id="he-s-textos">
           <h4 class="ed-head">📝 Textos</h4>
           <div class="editor-grid">
-            <div data-for="aviso texto botones cuenta destacado video"><label class="label" for="he-emoji">Emoji</label><input id="he-emoji" class="field" maxlength="8" placeholder="🔥"></div>
-            <div data-for="aviso destacado imagen video texto cuenta"><label class="label" for="he-tag">Etiqueta</label><input id="he-tag" class="field" maxlength="30" placeholder="¡NUEVO!"></div>
+            <div data-for="aviso texto botones cuenta destacado video progreso lista mods separador"><label class="label" for="he-emoji">Emoji</label><input id="he-emoji" class="field" maxlength="8" placeholder="🔥"></div>
+            <div data-for="aviso destacado imagen video texto cuenta progreso lista mods"><label class="label" for="he-tag">Etiqueta</label><input id="he-tag" class="field" maxlength="30" placeholder="¡NUEVO!"></div>
           </div>
-          <div class="ed-quick" data-for="aviso texto botones cuenta destacado video">
+          <div class="ed-quick" data-for="aviso texto botones cuenta destacado video progreso lista mods separador">
             <span>Emojis:</span>
             <button type="button" data-emoji="🔥">🔥</button><button type="button" data-emoji="🚀">🚀</button><button type="button" data-emoji="⭐">⭐</button>
             <button type="button" data-emoji="📢">📢</button><button type="button" data-emoji="🎉">🎉</button><button type="button" data-emoji="⚠️">⚠️</button>
@@ -1004,26 +1032,80 @@
             <select id="he-layout" class="field"><option value="">Cuadrícula</option><option value="lista">Lista (uno debajo del otro)</option><option value="fila">En fila (pequeños)</option></select></div>
         </section>
 
+        <section class="ed-section" data-for="progreso" id="he-s-progreso">
+          <h4 class="ed-head">📊 Progreso</h4>
+          <label class="label" for="he-progress">¿Cuánto lleva? <b id="he-progress-n">50%</b></label>
+          <input id="he-progress" type="range" min="0" max="100" step="5" value="50">
+          <label class="label" for="he-prog-label">Texto debajo de la barra (opcional)</label>
+          <input id="he-prog-label" class="field" maxlength="80" placeholder="Ej: Faltan las canciones de la semana 3">
+          <p class="note"><b>TIP:</b> úsalo para que tu comunidad vea cómo va un port. Cuando llegue a 100%, cámbialo por un "Mod especial".</p>
+        </section>
+
+        <section class="ed-section" data-for="lista" id="he-s-lista">
+          <h4 class="ed-head">✅ Lista</h4>
+          <label class="label" for="he-bullet">Viñeta (emoji de cada punto)</label>
+          <div class="ed-quick">
+            <input id="he-bullet" class="field fr-emoji" maxlength="4" placeholder="✅">
+            <button type="button" data-bullet="✅">✅</button><button type="button" data-bullet="⭐">⭐</button><button type="button" data-bullet="🔥">🔥</button>
+            <button type="button" data-bullet="➤">➤</button><button type="button" data-bullet="🎵">🎵</button><button type="button" data-bullet="⚠️">⚠️</button>
+          </div>
+          <p class="note"><b>NOTA:</b> cada línea de la <b>Descripción</b> (arriba) es un punto de la lista.</p>
+        </section>
+
+        <section class="ed-section" data-for="mods" id="he-s-mods">
+          <h4 class="ed-head">🎮 Qué mods mostrar</h4>
+          <div class="editor-grid">
+            <div><label class="label" for="he-source">Mostrar</label>
+              <select id="he-source" class="field"><option value="">Los más nuevos</option><option value="top">Los más descargados</option><option value="elegidos">Los que yo elija</option></select></div>
+            <div><label class="label" for="he-kind-src">De</label>
+              <select id="he-kind-src" class="field"><option value="">MODs</option><option value="apk">Bases</option><option value="script">Scripts</option></select></div>
+            <div><label class="label" for="he-count">Cuántos</label>
+              <select id="he-count" class="field"><option value="4">4</option><option value="">6</option><option value="8">8</option><option value="10">10</option><option value="12">12</option></select></div>
+            <div><label class="label" for="he-mods-layout">Acomodo</label>
+              <select id="he-mods-layout" class="field"><option value="">Fila que se desliza</option><option value="lista">Cuadrícula</option></select></div>
+          </div>
+          <div id="he-items-box">
+            <label class="label">Elige los mods (en el orden en que quieres que salgan)</label>
+            <div class="he-items" id="he-items"></div>
+          </div>
+        </section>
+
         <section class="ed-section" id="he-s-style">
           <h4 class="ed-head">🎨 Estilo</h4>
           <label class="label">Color</label>
           <div class="he-tones" id="he-tones"></div>
+          <label class="label">Fondo</label>
+          <div class="he-fondos" id="he-fondos"></div>
+          <input type="hidden" id="he-bg">
+          <div id="he-bgimg-box" hidden>
+            <label class="label" for="he-bgimg">Imagen de fondo</label>
+            <div class="fr-line"><input id="he-bgimg" class="field" inputmode="url" placeholder="https://... o assets/images/...">
+              <button type="button" class="btn btn-soft btn-sm" onclick="homeEdSubirFondo()">📤 Subir</button></div>
+            <label class="label" for="he-overlay">Oscurecer la imagen (para que se lea el texto) <b id="he-overlay-n">45%</b></label>
+            <input id="he-overlay" type="range" min="0" max="90" step="5" value="45">
+          </div>
           <div class="editor-grid">
-            <div><label class="label" for="he-bg">Fondo</label>
-              <select id="he-bg" class="field"><option value="">Cristal</option><option value="color">Del color elegido</option><option value="grad">Degradado</option></select></div>
             <div><label class="label" for="he-size">Tamaño</label>
               <select id="he-size" class="field"><option value="normal">Normal</option><option value="grande">Grande (resaltado)</option><option value="compacto">Compacto</option></select></div>
             <div><label class="label" for="he-align">Texto</label>
               <select id="he-align" class="field"><option value="">A la izquierda</option><option value="center">Centrado</option></select></div>
+            <div><label class="label" for="he-tsize">Título</label>
+              <select id="he-tsize" class="field"><option value="">Normal</option><option value="grande">Grande</option><option value="enorme">Enorme</option></select></div>
+            <div><label class="label" for="he-radius">Esquinas</label>
+              <select id="he-radius" class="field"><option value="">Normales</option><option value="redondo">Muy redondas</option><option value="recto">Rectas</option></select></div>
             <div><label class="label" for="he-effect">Efecto</label>
-              <select id="he-effect" class="field"><option value="">Ninguno</option><option value="pulse">Pulso (llama la atención)</option><option value="shine">Brillo que pasa</option></select></div>
+              <select id="he-effect" class="field"></select></div>
           </div>
+          <p class="note"><b>TIP:</b> en celulares con el "Modo gama baja" los efectos se apagan solos para que todo vaya fluido.</p>
         </section>
 
         <section class="ed-section" id="he-s-vis">
           <h4 class="ed-head">👀 Quién lo ve y cuándo</h4>
           <label class="label" for="he-aud">¿Quién lo ve?</label>
-          <select id="he-aud" class="field"><option value="todos">Todos</option><option value="usuarios">Solo con sesión iniciada</option><option value="invitados">Solo invitados</option></select>
+          <div class="editor-grid">
+            <div><select id="he-aud" class="field"><option value="todos">Todos</option><option value="usuarios">Solo con sesión iniciada</option><option value="invitados">Solo invitados</option></select></div>
+            <div><select id="he-device" class="field" aria-label="Dispositivo"><option value="">En cualquier dispositivo</option><option value="android">Solo en Android</option><option value="ios">Solo en iPhone / iPad</option><option value="pc">Solo en PC</option></select></div>
+          </div>
           <div class="editor-grid">
             <div><label class="label" for="he-from">Mostrar desde</label><input id="he-from" class="field" type="datetime-local"></div>
             <div><label class="label" for="he-until">Ocultar después de</label><input id="he-until" class="field" type="datetime-local"></div>
@@ -1061,7 +1143,7 @@
   <div id="mi-lightbox" class="lightbox" onclick="if(event.target===this) cerrarGaleria()">
     <button class="popup-close" onclick="cerrarGaleria()" aria-label="Cerrar"><svg class="icon icon-sm"><use href="#i-x"/></svg></button>
     <button class="carousel-btn carousel-prev" onclick="cambiarImagen(-1)" aria-label="Anterior"><svg class="icon icon-sm"><use href="#i-left"/></svg></button>
-    <img id="imagen-gigante" src="" alt="">
+    <img id="imagen-gigante" alt="">
     <button class="carousel-btn carousel-next" onclick="cambiarImagen(1)" aria-label="Siguiente"><svg class="icon icon-sm"><use href="#i-right"/></svg></button>
     <p id="contador-imagenes"></p>
   </div>
@@ -1073,15 +1155,21 @@
       <h2>FNF' Ports Mobile</h2>
       <p data-es="Inicia sesión para acceder a las mejores bases, mods, scripts y soporte técnico."
         data-en="Sign in to access the best engines, mods, scripts and tech support.">Inicia sesión para acceder a las mejores bases, mods, scripts y soporte técnico.</p>
+      <!-- Hay que aceptar la Política de privacidad antes de entrar con Google (auth.js) -->
+      <label class="auth-accept" id="auth-accept">
+        <span class="switch"><input type="checkbox" id="privacyAccept"><span></span></span>
+        <span data-es="He leído y acepto la <a href=&quot;privacidad.html&quot; target=&quot;_blank&quot;>Política de privacidad</a> y los <a href=&quot;terminos.html&quot; target=&quot;_blank&quot;>Términos de uso</a>."
+          data-en="I have read and accept the <a href=&quot;privacidad.html&quot; target=&quot;_blank&quot;>Privacy Policy</a> and the <a href=&quot;terminos.html&quot; target=&quot;_blank&quot;>Terms of Use</a>.">He leído y acepto la <a href="privacidad.html" target="_blank">Política de privacidad</a> y los <a href="terminos.html" target="_blank">Términos de uso</a>.</span>
+      </label>
       <div class="stack">
-        <button id="btn-google-login" class="btn btn-google btn-block" onclick="iniciarSesionConGoogle()">
+        <button id="btn-google-login" class="btn btn-google btn-block" onclick="iniciarSesionConGoogle()" aria-disabled="true">
           <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="">
           <span data-es="Entrar con Google" data-en="Sign in with Google">Entrar con Google</span>
         </button>
         <button class="btn btn-ghost btn-block" onclick="entrarComoInvitado()" data-es="Iniciar sesión después" data-en="Sign in later">Iniciar sesión después</button>
       </div>
-      <p class="auth-legal" data-es="Al iniciar sesión aceptas los <a href=&quot;terminos.html&quot;>Términos de uso</a> y la <a href=&quot;privacidad.html&quot;>Política de privacidad</a>."
-        data-en="By signing in you accept the <a href=&quot;terminos.html&quot;>Terms of Use</a> and the <a href=&quot;privacidad.html&quot;>Privacy Policy</a>.">Al iniciar sesión aceptas los <a href="terminos.html">Términos de uso</a> y la <a href="privacidad.html">Política de privacidad</a>.</p>
+      <p class="auth-legal" data-es="Sin sesión puedes ver todo y hacer <b>1 descarga de prueba</b>. Para descargar más, comentar o dar like, inicia sesión."
+        data-en="Without signing in you can browse everything and make <b>1 trial download</b>. Sign in to download more, comment or like.">Sin sesión puedes ver todo y hacer <b>1 descarga de prueba</b>. Para descargar más, comentar o dar like, inicia sesión.</p>
     </div>
   </div>
 
@@ -1091,7 +1179,7 @@
       <span class="tile-icon" style="width:64px;height:64px;margin:0 auto 14px;background:var(--accent-grad);color:#fff;border-radius:20px"><svg class="icon icon-lg"><use href="#i-zap"/></svg></span>
       <h2 data-es="Estamos en mantenimiento" data-en="We're under maintenance">Estamos en mantenimiento</h2>
       <p id="maintenance-text"></p>
-      <button class="btn btn-ghost btn-sm" onclick="iniciarSesionConGoogle()" style="margin-top:6px">Soy el admin</button>
+      <button class="btn btn-ghost btn-sm" onclick="iniciarSesionConGoogle(true)" style="margin-top:6px">Soy el admin</button>
     </div>
   </div>
 
@@ -1114,13 +1202,7 @@
   <script defer src="js/modules/requests.js"></script>
   <script defer src="js/modules/support.js"></script>
   <script defer src="js/modules/notifications.js"></script>
-  <script defer src="js/modules/admin.js"></script>
-  <script defer src="js/modules/admin-users.js"></script>
-  <script defer src="js/modules/admin-content.js"></script>
-  <script defer src="js/modules/admin-forms.js"></script>
-  <script defer src="js/modules/admin-avisos.js"></script>
-  <script defer src="js/modules/admin-tools.js"></script>
-  <script defer src="js/modules/admin-home.js"></script>
+  <!-- El panel de admin (admin*.js) ya no se descarga para todos: boot.js lo carga solo cuando entra la cuenta del admin -->
   <script>setTimeout(function () { document.body.classList.add('loaded'); }, 4000);</script>
 </body>
 

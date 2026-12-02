@@ -110,12 +110,28 @@ const TYPES = {
   texto: ['📝', 'Texto libre', 'Título, subtítulo y descripción'],
   botones: ['🔗', 'Botones / enlaces', 'Lista de botones a donde quieras'],
   video: ['▶️', 'Video de YouTube', 'Se reproduce aquí mismo'],
-  cuenta: ['⏳', 'Cuenta regresiva', 'Para un estreno o evento']
+  cuenta: ['⏳', 'Cuenta regresiva', 'Para un estreno o evento'],
+  progreso: ['📊', 'Barra de progreso', 'Cuánto lleva un port en desarrollo'],
+  lista: ['✅', 'Lista con viñetas', 'Novedades, requisitos, pasos…'],
+  mods: ['🎮', 'Fila de mods', 'Los más nuevos, los más bajados o los que elijas'],
+  separador: ['➖', 'Separador / título', 'Divide el Inicio en partes']
 };
 const TONES = {
   accent: ['Morado', 'var(--accent)'], info: ['Azul', '#3d8bff'], success: ['Verde', 'var(--ok)'],
-  warn: ['Amarillo', 'var(--warn)'], danger: ['Rojo', 'var(--danger)'], dark: ['Oscuro', '#2c2347']
+  warn: ['Amarillo', 'var(--warn)'], danger: ['Rojo', 'var(--danger)'], dark: ['Oscuro', '#2c2347'],
+  pink: ['Rosa', '#ff4fa3'], orange: ['Naranja', '#ff8a3d'], cyan: ['Cian', '#12b8d4'], lime: ['Lima', '#7cc520']
 };
+// Fondos y efectos que puede elegir el admin (cualquier otro valor se ignora)
+const FONDOS = {
+  '': 'Cristal', color: 'Del color elegido', grad: 'Degradado', aurora: 'Aurora (se mueve)', neon: 'Neón oscuro',
+  outline: 'Solo borde', dots: 'Puntitos', stripes: 'Rayas', img: 'Imagen de fondo', flechas: 'Flechas FNF'
+};
+const EFECTOS = {
+  '': 'Ninguno', pulse: 'Pulso (llama la atención)', shine: 'Brillo que pasa', glow: 'Resplandor', float: 'Flotar',
+  borde: 'Borde de colores', entrada: 'Aparecer al bajar', latido: 'Latido del emoji'
+};
+FNF.HOME_FONDOS = FONDOS;
+FNF.HOME_EFECTOS = EFECTOS;
 
 let data = store.json('fnf_home_cache', null); // { order: [...], hidden: {key: true}, blocks: {id: {...}} }
 let editing = false;
@@ -191,6 +207,37 @@ const cdHTML = (target, b) => {
   return `<div class="hb-cd${b.noSeconds ? ' no-s' : ''}" data-cd="${target}">${parts.map(([k, label]) => `<span><b data-u="${k}">--</b><small>${label}</small></span>`).join('')}</div>`;
 };
 
+// Los mods de un bloque "Fila de mods": los más nuevos, los más descargados o los que eligió el admin
+function itemsDeFila(b) {
+  const n = Math.max(2, Math.min(12, Number(b.count) || 6));
+  const verOk = ([id, d]) => d && d.title && (!FNF.puedeVer || FNF.puedeVer(id, { d }));
+  if (b.source === 'elegidos') return (b.items || []).map(id => [id, FNF.itemOf && FNF.itemOf(id)]).filter(verOk).slice(0, 12);
+  const fuente = { mod: window.MOD_DATA, apk: window.APK_DATA, script: window.SCRIPTS_DATA }[b.kindSrc] || window.MOD_DATA || {};
+  const todos = Object.entries(fuente).filter(verOk);
+  if (b.source === 'top') {
+    const dl = (window.live && window.live.downloads) || {};
+    return todos.sort((x, y) => (Number(dl[y[0]]) || 0) - (Number(dl[x[0]]) || 0)).slice(0, n);
+  }
+  // Nuevos: primero los creados en el panel (ya vienen del más nuevo al más viejo) y luego los del archivo, de abajo hacia arriba
+  return [...todos.filter(([, d]) => d.custom), ...todos.filter(([, d]) => !d.custom).reverse()].slice(0, n);
+}
+// Celular de quien ve la página (para "mostrar solo en Android / iPhone / PC")
+const miDispositivo = () => {
+  const ua = navigator.userAgent || '';
+  if (/android/i.test(ua)) return 'android';
+  if (/iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
+  return 'pc';
+};
+const DISPOSITIVOS = { android: 'Android', ios: 'iPhone / iPad', pc: 'PC' };
+
+// Efecto "Aparecer al bajar": el bloque entra cuando llega a la pantalla
+const observador = 'IntersectionObserver' in window ? new IntersectionObserver((entradas) => {
+  entradas.forEach(e => { if (e.isIntersecting) { e.target.classList.add('hb-visto'); observador.unobserve(e.target); } });
+}, { rootMargin: '0px 0px -10% 0px' }) : null;
+const observarEntradas = (root) => root.querySelectorAll('.hb-fx-entrada:not(.hb-visto)').forEach(el => {
+  if (observador && !document.body.classList.contains('low-end-mode')) observador.observe(el); else el.classList.add('hb-visto');
+});
+
 // Clases de estilo de un botón: Principal / Suave / Contorno (o automático: el primero resalta)
 const BTN = { primary: 'btn', soft: 'btn btn-soft', outline: 'btn btn-ghost hb-outline' };
 const claseBoton = (l, i, sm = true) => (BTN[l.style] || (i ? 'btn btn-soft' : 'btn')) + (sm ? ' btn-sm' : '');
@@ -206,6 +253,11 @@ function blockHTML(bOriginal, id, opts = {}) {
   const links = (b.links || []).filter(l => l && l.label && parseLink(l.url));
   const sid = esc(id);
 
+  const bg = Object.prototype.hasOwnProperty.call(FONDOS, b.bg || '') ? (b.bg || '') : '';
+  const fx = Object.prototype.hasOwnProperty.call(EFECTOS, b.effect || '') ? (b.effect || '') : '';
+  // Imagen de fondo: solo enlaces normales (sin comillas ni paréntesis, para que no rompa el estilo)
+  const bgImg = bg === 'img' && okImg(b.bgImg) && !/["'()\\<>]/.test(b.bgImg) ? b.bgImg.trim() : '';
+  const oscuro = Math.max(0, Math.min(90, Number(b.overlay) >= 0 && b.overlay !== '' && b.overlay != null ? Number(b.overlay) : 45));
   const close = b.dismissible && !opts.preview ? `<button class="hb-close" onclick="homeCerrar('${sid}')" aria-label="${t('Cerrar', 'Close')}">${icon('x', 'icon icon-sm')}</button>` : '';
   const tag = (txt) => txt ? `<span class="hb-tag">${esc(txt)}</span>` : '';
   const head = (title, sub, conTag = true) => (b.emoji || title || sub || (conTag && b.tag)) ? `
@@ -217,12 +269,54 @@ function blockHTML(bOriginal, id, opts = {}) {
   const btns = (list, sm = true) => list.length ? `<div class="hb-links">${list.map((l, i) => linkHTML(l, claseBoton(l, i, sm))).join('')}</div>` : '';
   const clases = [
     `hb-${type}`, `hb-${size}`,
-    b.bg === 'color' ? 'hb-bg-color' : b.bg === 'grad' ? 'hb-bg-grad' : '',
+    bg === 'img' ? (bgImg ? 'hb-bg-img' : '') : bg ? `hb-bg-${bg}` : '',
+    // Fondos oscuros o de color: el texto va en blanco
+    ['color', 'grad', 'aurora', 'neon'].includes(bg) || bgImg ? 'hb-claro' : '',
     b.align === 'center' ? 'hb-center' : '',
-    b.effect === 'pulse' ? 'hb-fx-pulse' : b.effect === 'shine' ? 'hb-fx-shine' : '',
+    fx ? `hb-fx-${fx}` : '',
+    ['grande', 'enorme'].includes(b.tsize) ? `hb-t-${b.tsize}` : '',
+    ['redondo', 'recto'].includes(b.radius) ? `hb-r-${b.radius}` : '',
     fecha ? (lanzado ? 'hb-launched' : 'hb-waiting') : ''
   ].filter(Boolean).join(' ');
-  const wrap = (inner, extra = '') => `<div class="card glass hblock ${clases}${extra}" data-tone="${tone}" style="--tone:${TONES[tone][1]}">${close}${inner}</div>`;
+  const estilo = `--tone:${TONES[tone][1]}${bgImg ? `;--bgimg:url('${esc(bgImg)}');--ov:${oscuro / 100}` : ''}`;
+  const wrap = (inner, extra = '') => `<div class="card glass hblock ${clases}${extra}" data-tone="${tone}" style="${estilo}">${close}${inner}</div>`;
+
+  if (type === 'separador') {
+    return `<div class="hb-sep${b.align === 'center' ? ' hb-center' : ''}" data-tone="${tone}" style="--tone:${TONES[tone][1]}">
+      <span class="hb-sep-line"></span>
+      ${(b.emoji || b.title) ? `<span class="hb-sep-txt">${b.emoji ? `<span>${esc(b.emoji)}</span>` : ''}${b.title ? `<b>${esc(b.title)}</b>` : ''}</span><span class="hb-sep-line"></span>` : ''}
+    </div>${b.subtitle ? `<p class="hb-sep-sub">${esc(b.subtitle)}</p>` : ''}`;
+  }
+
+  if (type === 'progreso') {
+    const pct = Math.max(0, Math.min(100, Math.round(Number(b.progress) || 0)));
+    return wrap(`${head(b.title, b.subtitle)}
+      <div class="hb-prog" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
+        <div class="hb-prog-bar"><span style="width:${pct}%"></span></div>
+        <b>${pct}%</b>
+      </div>
+      ${b.progLabel ? `<p class="hb-prog-label">${esc(b.progLabel)}</p>` : ''}
+      ${text(b.text)}${btns(links)}`);
+  }
+
+  if (type === 'lista') {
+    const vineta = b.bullet ? esc(b.bullet) : '✅';
+    const items = String(b.text || '').split('\n').map(s => s.replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean).slice(0, 30);
+    return wrap(`${head(b.title, b.subtitle)}
+      <ul class="hb-list">${items.map(s => `<li><span>${vineta}</span><span>${fmt(s)}</span></li>`).join('')}</ul>${btns(links)}`);
+  }
+
+  if (type === 'mods') {
+    const lista = itemsDeFila(b);
+    const filas = lista.map(([id, d]) => `
+      <a class="hb-mini" href="#" data-hl="item:${esc(id)}">
+        <span class="hb-mini-img">${(d.img || (d.images || [])[0]) ? `<img src="${esc(d.img || d.images[0])}" alt="" loading="lazy">` : ''}</span>
+        <b>${esc(d.title)}</b>
+        ${b.source === 'top' ? `<small>${icon('download', 'icon icon-sm')} ${compact((window.live && window.live.downloads || {})[id] || 0)}</small>` : d.engine ? `<small>${esc(FNF.engineOf(d.engine))}</small>` : ''}
+      </a>`).join('');
+    return wrap(`${head(b.title || t('Mods', 'Mods'), b.subtitle)}
+      ${lista.length ? `<div class="hb-minis${b.layout === 'lista' ? ' hb-minis-grid' : ''}">${filas}</div>` : `<p class="empty">${t('Todavía no hay nada aquí.', 'Nothing here yet.')}</p>`}${btns(links)}`);
+  }
 
   if (type === 'aviso' || type === 'texto') {
     const lado = imgs[0] && b.imgPos === 'lado';
@@ -312,6 +406,7 @@ function whyHidden(key, b) {
   if (b.endAt && b.endAt < now) return 'Ya terminó';
   if (b.audience === 'usuarios' && !isLogged()) return 'Solo con sesión';
   if (b.audience === 'invitados' && isLogged()) return 'Solo invitados';
+  if (DISPOSITIVOS[b.device] && b.device !== miDispositivo()) return 'Solo en ' + DISPOSITIVOS[b.device];
   if (b.type === 'destacado') {
     const it = FNF.itemOf ? FNF.itemOf(b.itemId) : null;
     if (!it) return 'El mod no existe';
@@ -472,7 +567,7 @@ function tickCountdowns(root = document) {
   });
 }
 
-function paintExtras(root) { paintHomeStats(root); tickCountdowns(root); }
+function paintExtras(root) { paintHomeStats(root); tickCountdowns(root); observarEntradas(root); }
 
 setInterval(() => {
   if (document.hidden) return;
@@ -586,7 +681,7 @@ window.homeModoEdicion = (on) => {
   renderHome();
   if (editing) toast('Modo edición: usa los botones de cada bloque. Lo que ves con borde punteado no lo ven los usuarios.', 'edit');
 };
-FNF.home = { SYS, SYS_ORDER, SYS_CAMPOS, TYPES, TONES, blockHTML, parseLink, okImg, ytId, computeOrder, whyHidden, fechaLanzamiento, aplicarFijos, textoFijo, data: homeData, paintExtras, previewBlock: null };
+FNF.home = { SYS, SYS_ORDER, SYS_CAMPOS, TYPES, TONES, FONDOS, EFECTOS, DISPOSITIVOS, blockHTML, parseLink, okImg, ytId, computeOrder, whyHidden, fechaLanzamiento, aplicarFijos, textoFijo, data: homeData, paintExtras, previewBlock: null };
 
 renderHome();
 })();

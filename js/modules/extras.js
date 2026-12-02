@@ -1,7 +1,7 @@
 // Todo lo que NO necesita Firebase: ajustes, partículas, compartir, galerías, RAM del celular, PWA.
 (() => {
 const { store, t, esc, vibrate, openPopup, closePopup, toast } = FNF;
-const APP_VERSION = window.APP_VERSION || 'v7.3.0';
+const APP_VERSION = window.APP_VERSION || 'v7.4.0';
 const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
 
 setText('footer-version', APP_VERSION);
@@ -110,7 +110,7 @@ window.cargarNovedadesTXT = (id, tipo) => {
   openPopup('modal-novedades-ios');
   const path = tipo === 'script' ? `assets/scripts/update/${id}.txt` : `assets/bases/update/${id}.txt`;
   fetch(path)
-    .then(r => r.ok ? r : fetch('https://raw.githubusercontent.com/LaloCF2/fnf_ports/main/' + path))
+    .then(r => r.ok ? r : fetch(FNF.REMOTE_ASSETS + path))
     .then(r => { if (!r.ok) throw new Error('404'); return r.text(); })
     .then(txt => { box.textContent = txt; })
     .catch(() => { box.textContent = t('No hay novedades registradas para esta versión aún.', 'No update notes yet.'); });

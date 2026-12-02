@@ -121,7 +121,7 @@ window.MOD_DATA = {
     downloads: [
       { name: "Descarga ZIP (Drive)", link: "https://github.com/LaloCF2/Mods-Psych-Engine/releases/download/fft/From.the.Top.Port.zip" },
       { name: "Descarga (MediaFire)", link: "https://www.mediafire.com/file/b2hbahd0brbo52a/From_The_Top%2521_Port.zip/file" },
-      { name: "Descarga Psych Engine Opt", link: "https://lalocf2.github.io/fnf_ports/?share=apk1" }
+      { name: "Descarga Psych Engine Opt", link: "https://lalocf-ports.xubi.org/?share=apk1" }
     ]
   },
   mod98_8: {
@@ -204,10 +204,9 @@ window.MOD_DATA = {
     title: "VS Nusky",
     desc: "Friday Night Funkin' FNF' Vs Nusky Mod Psych Engine Optimizado Para (Pc/Android).",
     version: "Psych v1.0.4",
-    downloads: [
-      { name: "Descarga", link: "https://github.com/LaloCF2/Mods-Psych-Engine/releases/download/Ports/Vs.Nusky.zip" },
-      { name: "Descarga (GameBanana)", link: "https://gamebanana.com/mods/369981" }
-    ]
+    // Secreto: sus links ya no van aquí (este archivo es público). Se ponen desde Panel → Editar
+    // y se guardan en la bóveda protegida de Firebase.
+    downloads: []
   },
   mod99_6: {
     gama: "low", engine: "Psych Engine", ram: "2GB RAM", size: "29.95 MB",

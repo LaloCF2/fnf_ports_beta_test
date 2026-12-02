@@ -184,7 +184,22 @@ const PLANTILLAS = {
     links: [{ label: 'YouTube', url: 'https://youtube.com/' }, { label: 'TikTok', url: 'https://tiktok.com/' }, { label: 'Discord', url: 'https://discord.gg/' }]
   })],
   galeria: ['🖼️', 'Galería', () => ({ type: 'imagen', tone: 'info', ratio: '16:9', tag: 'Galería', title: 'Capturas de mis ports', images: [] })],
-  video: ['▶️', 'Tráiler', () => ({ type: 'video', tone: 'danger', emoji: '▶️', title: 'Mira el tráiler', video: '' })]
+  video: ['▶️', 'Tráiler', () => ({ type: 'video', tone: 'danger', emoji: '▶️', title: 'Mira el tráiler', video: '' })],
+  progreso: ['📊', 'Port en progreso', () => ({
+    type: 'progreso', tone: 'accent', bg: 'aurora', emoji: '🛠️', tag: 'En desarrollo', title: 'Mi próximo port',
+    subtitle: 'Así va el desarrollo', progress: 60, progLabel: 'Faltan las últimas canciones', effect: 'entrada'
+  })],
+  novedades: ['✅', 'Lista de novedades', () => ({
+    type: 'lista', tone: 'success', emoji: '🆕', title: 'Novedades de la semana', bullet: '✅',
+    text: 'Nuevo port optimizado para gama baja\nSe arreglaron links caídos\nNuevas capturas en los mods'
+  })],
+  nuevos: ['🎮', 'Fila de mods nuevos', () => ({ type: 'mods', tone: 'accent', emoji: '🆕', title: 'Lo más nuevo', source: '', count: 8 })],
+  top: ['🏆', 'Los más descargados', () => ({ type: 'mods', tone: 'warn', emoji: '🏆', title: 'Los más descargados', source: 'top', count: 6, layout: 'lista' })],
+  neon: ['🌃', 'Anuncio neón', () => ({
+    type: 'aviso', tone: 'pink', bg: 'neon', effect: 'glow', size: 'grande', align: 'center', tsize: 'enorme', emoji: '🎤',
+    tag: '¡Nuevo!', title: '¡Llegó un port nuevo!', text: 'Descárgalo gratis y optimizado para tu celular.', links: [{ label: 'Ver los mods', url: '#mods', style: 'primary' }]
+  })],
+  separador: ['➖', 'Separador', () => ({ type: 'separador', tone: 'accent', emoji: '🎵', title: 'Más cosas', align: 'center' })]
 };
 const plantillasHTML = (accion) => Object.entries(PLANTILLAS).map(([k, [emoji, nombre]]) =>
   `<button type="button" class="he-tpl" onclick="${accion}('${k}')"><span>${emoji}</span>${nombre}</button>`).join('');
@@ -192,7 +207,7 @@ const plantillasHTML = (accion) => Object.entries(PLANTILLAS).map(([k, [emoji, n
 // ==========================================
 // EDITOR
 // ==========================================
-let ed = { id: null, pos: null, type: 'aviso', tone: 'accent' };
+let ed = { id: null, pos: null, type: 'aviso', tone: 'accent', items: [] };
 let fase = '';                 // vista previa: '' (ahora) | 'antes' | 'despues'
 let cambios = false;
 let listaLinks = null, listaAfter = null, listaImgs = null;
@@ -226,9 +241,32 @@ function pintarTipos() {
     `<button type="button" class="he-type${ed.type === k ? ' on' : ''}" onclick="homeEdTipo('${k}')"><span>${emoji}</span><b>${name}</b><small>${desc}</small></button>`).join('');
   $('he-tones').innerHTML = Object.entries(H.TONES).map(([k, [name, color]]) =>
     `<button type="button" class="he-tone${ed.tone === k ? ' on' : ''}" style="--c:${color}" title="${name}" onclick="homeEdTono('${k}')"><span></span>${name}</button>`).join('');
+  // Fondos con una muestrita de cómo se ven
+  const bg = $('he-bg').value;
+  $('he-fondos').innerHTML = Object.entries(H.FONDOS).map(([k, name]) =>
+    `<button type="button" class="he-fondo${bg === k ? ' on' : ''}" data-bg="${k}" style="--tone:${H.TONES[ed.tone][1]}"><span class="hb-bg-${k || 'cristal'}${['color', 'grad', 'aurora', 'neon'].includes(k) ? ' hb-claro' : ''}"></span>${name}</button>`).join('');
+  $('he-bgimg-box').hidden = bg !== 'img';
   document.querySelectorAll('#home-editor-popup [data-for]').forEach(el => {
     el.hidden = !el.dataset.for.split(' ').includes(ed.type);
   });
+  pintarItems();
+}
+
+// "Fila de mods" → "Los que yo elija": se tocan en el orden en que deben salir
+function pintarItems() {
+  const box = $('he-items-box');
+  if (!box) return;
+  box.hidden = $('he-source').value !== 'elegidos';
+  if (box.hidden) return;
+  const kind = $('he-kind-src').value || 'mod';
+  const todos = Object.entries(window[FNF.KINDS[kind].data] || {}).filter(([, d]) => d && d.title);
+  const orden = (id) => ed.items.indexOf(id);
+  todos.sort((a, b) => (orden(a[0]) < 0 ? 999 : orden(a[0])) - (orden(b[0]) < 0 ? 999 : orden(b[0])));
+  $('he-items').innerHTML = todos.map(([id, d]) => {
+    const n = orden(id);
+    return `<button type="button" class="he-item${n >= 0 ? ' on' : ''}" data-item="${esc(id)}">
+      ${(d.img || (d.images || [])[0]) ? `<img src="${esc(d.img || d.images[0])}" alt="" loading="lazy">` : '<img alt="">'}${n >= 0 ? `<em>${n + 1}</em>` : ''}<span>${esc(d.title)}</span></button>`;
+  }).join('') || '<p class="fr-empty">No hay nada de este tipo.</p>';
 }
 
 // Lee el formulario y arma el bloque
@@ -253,9 +291,23 @@ function leer() {
     video: ed.type === 'video' ? val('he-video') : '',
     start: ed.type === 'video' ? Math.max(0, Math.floor(Number(val('he-start')) || 0)) : 0,
     audience: $('he-aud').value === 'todos' ? '' : $('he-aud').value,
+    device: $('he-device').value,
     startAt: fromInput(val('he-from')), endAt: fromInput(val('he-until')),
-    dismissible: $('he-dismiss').checked
+    dismissible: $('he-dismiss').checked,
+    // Estilo extra
+    tsize: $('he-tsize').value, radius: $('he-radius').value,
+    bgImg: $('he-bg').value === 'img' ? val('he-bgimg') : '',
+    overlay: $('he-bg').value === 'img' ? String(Number($('he-overlay').value) || 0) : '', // como texto: el 0 también cuenta
+    // Tipos nuevos
+    progress: ed.type === 'progreso' ? String(Math.max(0, Math.min(100, Number($('he-progress').value) || 0))) : '',
+    progLabel: ed.type === 'progreso' ? val('he-prog-label').slice(0, 80) : '',
+    bullet: ed.type === 'lista' ? val('he-bullet').slice(0, 4) : '',
+    source: ed.type === 'mods' ? $('he-source').value : '',
+    kindSrc: ed.type === 'mods' ? $('he-kind-src').value : '',
+    count: ed.type === 'mods' ? Number($('he-count').value) || 0 : 0,
+    items: ed.type === 'mods' && $('he-source').value === 'elegidos' ? ed.items.slice(0, 12) : []
   };
+  if (ed.type === 'mods') b.layout = $('he-mods-layout').value;
   if (aplica('he-date')) {
     Object.assign(b, {
       date: fromInput(val('he-date')),
@@ -302,6 +354,10 @@ const avisar = () => {
   previewTimer = setTimeout(pintarVista, 120);
 };
 window.homeEdPreview = () => pintarVista();
+window.homeEdSubirFondo = async () => {
+  const [url] = await FNF.elegirYSubir(false);
+  if (url) { $('he-bgimg').value = url; avisar(); }
+};
 window.homeEdTipo = (type) => { ed.type = type; pintarTipos(); avisar(); };
 window.homeEdTono = (tone) => { ed.tone = tone; pintarTipos(); avisar(); };
 window.homeEdIrVista = () => $('he-s-preview').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -321,9 +377,31 @@ window.homeEdNegrita = () => {
   const enListas = (el) => el.closest('#he-links, #he-a-links, #he-images');
   pop.addEventListener('input', (e) => { if (!enListas(e.target)) avisar(); });
   pop.addEventListener('change', (e) => { if (!enListas(e.target)) avisar(); });
+  // Efectos (desde home.js, así hay una sola lista)
+  $('he-effect').innerHTML = Object.entries(H.EFECTOS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+  // Números al lado de los deslizadores
+  const etiquetaRango = () => {
+    $('he-progress-n').textContent = `${$('he-progress').value}%`;
+    $('he-overlay-n').textContent = `${$('he-overlay').value}%`;
+  };
+  pop.addEventListener('input', etiquetaRango);
+  pop.addEventListener('change', (e) => { if (e.target.matches('#he-source, #he-kind-src')) pintarItems(); });
+  window.homeEdRangos = etiquetaRango;
   pop.addEventListener('click', (e) => {
     const em = e.target.closest('[data-emoji]');
     if (em) { $('he-emoji').value = em.dataset.emoji; avisar(); return; }
+    const vi = e.target.closest('[data-bullet]');
+    if (vi) { $('he-bullet').value = vi.dataset.bullet; avisar(); return; }
+    const fo = e.target.closest('[data-bg]');
+    if (fo) { $('he-bg').value = fo.dataset.bg; pintarTipos(); avisar(); return; }
+    const it = e.target.closest('[data-item]');
+    if (it) {
+      const id = it.dataset.item;
+      const i = ed.items.indexOf(id);
+      if (i >= 0) ed.items.splice(i, 1); else if (ed.items.length < 12) ed.items.push(id); else toast('Máximo 12.', 'info');
+      pintarItems(); avisar();
+      return;
+    }
     const fb = e.target.closest('[data-fecha]');
     if (fb) {
       const k = fb.dataset.fecha;
@@ -349,7 +427,18 @@ window.homeEdNegrita = () => {
 
 function abrir(id, pos, b) {
   b = b || {};
-  ed = { id, pos, type: H.TYPES[b.type] ? b.type : 'aviso', tone: H.TONES[b.tone] ? b.tone : 'accent' };
+  ed = { id, pos, type: H.TYPES[b.type] ? b.type : 'aviso', tone: H.TONES[b.tone] ? b.tone : 'accent', items: [...(b.items || [])] };
+  // Estilo extra y tipos nuevos
+  $('he-bg').value = Object.prototype.hasOwnProperty.call(H.FONDOS, b.bg || '') ? (b.bg || '') : '';
+  setV('he-bgimg', b.bgImg);
+  $('he-overlay').value = b.overlay !== undefined && b.overlay !== '' ? Number(b.overlay) : 45;
+  setV('he-tsize', b.tsize); setV('he-radius', b.radius); setV('he-device', b.device);
+  $('he-progress').value = Number(b.progress) || (b.type === 'progreso' ? 0 : 50);
+  setV('he-prog-label', b.progLabel); setV('he-bullet', b.bullet);
+  setV('he-source', b.source); setV('he-kind-src', b.kindSrc);
+  $('he-count').value = [4, 8, 10, 12].includes(Number(b.count)) ? String(b.count) : '';
+  setV('he-mods-layout', b.type === 'mods' ? b.layout : '');
+  if (window.homeEdRangos) window.homeEdRangos();
   fase = '';
   $('he-title').textContent = id ? `Editar: ${nombreDe(id)}` : 'Nuevo bloque en el Inicio';
   setV('he-emoji', b.emoji); setV('he-tag', b.tag); setV('he-ttl', b.title); setV('he-sub', b.subtitle); setV('he-text', b.text);
@@ -436,6 +525,11 @@ window.homeGuardarBloque = async (oculto) => {
   if (['aviso', 'texto', 'botones', 'cuenta'].includes(b.type) && !b.title && !b.text) return toast('Escribe al menos un título o una descripción.', 'alert');
   if (b.type === 'botones' && !b.links.length) return toast('Agrega al menos un botón.', 'alert');
   if (b.startAt && b.endAt && b.endAt <= b.startAt) return toast('La fecha de "ocultar después" debe ser después de "mostrar desde".', 'alert');
+  if (b.type === 'progreso' && !b.title) return toast('Ponle un título a la barra de progreso.', 'alert');
+  if (b.type === 'lista' && !b.text) return toast('Escribe los puntos de la lista en la Descripción (uno por línea).', 'alert');
+  if (b.type === 'separador' && !b.title && !b.emoji) return toast('Ponle un título o un emoji al separador.', 'alert');
+  if (b.type === 'mods' && b.source === 'elegidos' && !b.items.length) return toast('Toca los mods que quieres mostrar.', 'alert');
+  if (b.bg === 'img' && !(H.okImg(b.bgImg) && !/["'()\\<>]/.test(b.bgImg))) return toast('Pon una imagen de fondo válida (https://... o assets/...).', 'alert');
 
   const id = ed.id || ('hb' + Date.now().toString(36));
   const prev = ed.id ? (H.data().blocks || {})[ed.id] || {} : {};

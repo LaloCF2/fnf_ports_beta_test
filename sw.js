@@ -3,7 +3,7 @@
 // · HTML, JS y CSS: primero internet (para no quedarse con versiones viejas), pero si tarda
 //   más de 3 segundos o no hay señal, se usa lo guardado.
 // Cambia CACHE_NAME en cada actualización de la página para que todos reciban lo nuevo.
-const CACHE_NAME = 'fnf-mobile-v7.4.1';
+const CACHE_NAME = 'fnf-mobile-v7.4.0';
 const TIMEOUT_RED = 3000;
 
 const urlsToCache = [
@@ -14,9 +14,9 @@ const urlsToCache = [
   './terminos.html',
   './css/style.css',
   './js/boot.js',
-  ...['icons', 'utils', 'render', 'ui-theme', 'home', 'firebase-config', 'extras', 'auth', 'profile', 'live', 'social', 'admin-forms',
-      'downloads', 'favorites', 'requests', 'support', 'notifications', 'admin',
-      'admin-users', 'admin-content', 'admin-avisos', 'admin-tools', 'admin-home'].map(f => `./js/modules/${f}.js`),
+  // (el panel de admin no se guarda aquí: solo lo descarga el admin, y se guarda al usarlo)
+  ...['icons', 'utils', 'render', 'ui-theme', 'home', 'firebase-config', 'extras', 'auth', 'profile', 'live', 'social',
+      'downloads', 'favorites', 'requests', 'support', 'notifications'].map(f => `./js/modules/${f}.js`),
   './js/modules/data-apks.js',
   './js/modules/data-mods.js',
   './js/modules/data-scripts.js',

@@ -321,7 +321,7 @@ window.solicitarBorrarCuenta = async () => {
 window.exigirRegistro = function () {
   if (!window.usuarioActualFirebase) {
     toast(t('Inicia sesión con Google para usar esta función.', 'Sign in with Google to use this.'), 'shield');
-    document.getElementById('auth-overlay').style.display = 'flex';
+    if (window.mostrarLogin) window.mostrarLogin(); else document.getElementById('auth-overlay').style.display = 'flex';
     return true;
   }
   return false;

@@ -219,6 +219,97 @@ window.dtPlataforma = (key) => {
 };
 
 // ==========================================
+// BÓVEDA: descargas protegidas de secretos, borradores y programados
+// Los links NO están en mods_custom (que lee todo el mundo) sino en vault/{id}/{llave}.
+// Las reglas de Firebase solo dejan leerlos con la llave correcta y cuando ya es hora;
+// los borradores, solo el admin. Ni desde la consola (F12) se pueden sacar antes.
+// ==========================================
+const boveda = {};  // id -> { downloads, key } ya leídos
+async function leerBoveda(id, d) {
+  if (!d || !d.locked) return null;
+  if (boveda[id]) return boveda[id];
+  if (window.isSuperUser) {
+    const todo = (await get(ref(db, `vault/${id}`))).val() || {};
+    const key = Object.keys(todo)[0];
+    return key ? (boveda[id] = { ...todo[key], key }) : null;
+  }
+  const llave = d.vk || store.json('unlock_keys', {})[id] || '';
+  if (!/^[\w-]{16,64}$/.test(llave)) return null;
+  try {
+    const v = (await get(ref(db, `vault/${id}/${llave}`))).val();
+    if (v) boveda[id] = { ...v, key: llave };
+    return v ? boveda[id] : null;
+  } catch (err) {
+    return null; // todavía no es su hora (o la llave no es la correcta)
+  }
+}
+FNF.leerBoveda = leerBoveda;
+FNF.olvidarBoveda = (id) => { delete boveda[id]; };
+
+async function abrirBoveda(id) {
+  if (!actual || actual.id !== id) return;
+  actual.boveda = 'cargando';
+  const v = await leerBoveda(id, actual.d).catch(() => null);
+  if (!actual || actual.id !== id) return;
+  actual.boveda = v ? 'ok' : 'cerrada';
+  if (v && (v.downloads || []).length) actual.d = { ...actual.d, downloads: v.downloads };
+  // Se actualizan el botón de abajo, el número de la pestaña y la pestaña si está abierta
+  $('dt-foot').innerHTML = pieHTML();
+  const i = tabs.findIndex(x => x.k === 'descargas');
+  if (i >= 0) {
+    tabs[i].n = (actual.d.downloads || []).length;
+    const b = $('dt-ring').querySelector(`.dt-tab[data-i="${i}"]`);
+    if (b) { const em = b.querySelector('em'); if (em) em.textContent = tabs[i].n; else if (tabs[i].n) b.insertAdjacentHTML('beforeend', `<em>${tabs[i].n}</em>`); }
+    if (activa === i) mostrarPanel(0);
+  }
+  // Programado que aún no llega (por segundos de diferencia con el reloj del celular): se reintenta solo
+  if (!v && Number(actual.d.publishAt) > 0 && Number(actual.d.publishAt) - Date.now() < 60000) {
+    setTimeout(() => { if (actual && actual.id === id) abrirBoveda(id); }, 5000);
+  }
+}
+
+// ==========================================
+// INVITADOS: 1 descarga de prueba sin iniciar sesión
+// (se guarda en el celular; para descargar más hay que entrar con Google)
+// ==========================================
+const DL_INVITADO = 'fnf_guest_dl';
+const descargaInvitado = () => store.get(DL_INVITADO) || decodeURIComponent((document.cookie.match(/(?:^|; )fnf_gdl=([^;]+)/) || [])[1] || '');
+const marcarInvitado = (id) => {
+  store.set(DL_INVITADO, id);
+  try { document.cookie = `fnf_gdl=${encodeURIComponent(id)}; max-age=31536000; path=/; SameSite=Lax`; } catch (e) { }
+};
+function notaInvitado() {
+  if (window.usuarioActualFirebase || !actual) return '';
+  const usada = descargaInvitado();
+  if (!usada || usada === actual.id) {
+    return `<p class="dt-guest">${icon('info', 'icon icon-sm')}<span>${usada
+      ? t('Ya usaste tu descarga de prueba en este contenido. Puedes volver a bajarlo; para otros, inicia sesión.', 'You used your trial download on this item. You can download it again; for others, sign in.')
+      : t('Sin sesión tienes <b>1 descarga de prueba</b>. Para descargar más, inicia sesión con Google.', 'Without an account you get <b>1 trial download</b>. Sign in with Google to download more.')}</span></p>`;
+  }
+  return `<p class="dt-guest bad">${icon('lock', 'icon icon-sm')}<span>${t('Ya usaste tu descarga de prueba. <b>Inicia sesión con Google</b> para descargar todo lo que quieras.', 'You already used your trial download. <b>Sign in with Google</b> to download as much as you want.')}</span>
+    <button class="btn btn-sm" onclick="closeDetail(); mostrarLogin()">${t('Entrar', 'Sign in')}</button></p>`;
+}
+// Se revisa ANTES de abrir el link (fase de captura): si ya usó su descarga, no se abre
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a.dl-link, a.dt-dl, a.dt-dlop');
+  if (!a || !actual || actual.preview || window.usuarioActualFirebase) return;
+  const usada = descargaInvitado();
+  if (usada && usada !== actual.id) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    vibrate([20, 40, 20]);
+    toast(t('Ya usaste tu descarga de prueba. Inicia sesión con Google para seguir descargando.', 'You already used your trial download. Sign in with Google to keep downloading.'), 'lock');
+    window.closeDetail();
+    if (window.mostrarLogin) window.mostrarLogin();
+    return;
+  }
+  if (!usada) {
+    marcarInvitado(actual.id);
+    setTimeout(() => toast(t('Usaste tu descarga de prueba. Para descargar otros, inicia sesión.', 'Trial download used. Sign in to download others.'), 'download'), 600);
+  }
+}, true);
+
+// ==========================================
 // ESTADO DEL POPUP
 // ==========================================
 let actual = null;     // { type, id, d, preview }
@@ -324,12 +415,21 @@ function panelHTML(tab) {
   if (tab.k === 'descargas') {
     const dls = d.downloads || [];
     const reporte = preview ? '' : `<button class="btn btn-ghost btn-block dt-report" onclick="abrirReporte('${id}')">${icon('alert', 'icon icon-sm')} ${t('Reportar un problema', 'Report a problem')}</button>`;
+    // Descargas protegidas (secreto / programado): se leen aparte de la bóveda
+    if (d.locked && !dls.length && !preview) {
+      if (actual.boveda === 'cargando') return `<p class="dt-empty">${icon('lock', 'icon icon-sm')} ${t('Abriendo las descargas protegidas…', 'Opening protected downloads…')}</p>`;
+      const programado = Number(d.publishAt) > Date.now();
+      return `<div class="dt-plat-empty"><span>🔒</span><b>${programado
+        ? t(`Las descargas se abren el ${FNF.fmtDateTime(d.publishAt)}.`, `Downloads open on ${FNF.fmtDateTime(d.publishAt)}.`)
+        : t('Estas descargas están protegidas. Ábrelas con el enlace secreto completo.', 'These downloads are protected. Open them with the full secret link.')}</b></div>`;
+    }
+    const avisoInvitado = preview ? '' : notaInvitado();
     const grupos = gruposDescarga(d);
     if (grupos) {
       // Fila de plataformas (Android, Windows, iOS...) y abajo lo de la elegida
       const g = grupoInicial(grupos);
       platActiva = g.key;
-      return `
+      return `${avisoInvitado}
         <div class="dt-plats no-swipe" role="tablist">${grupos.map(x => `
           <button type="button" class="dt-plat${x.key === g.key ? ' on' : ''}${x.links.length ? '' : ' vacia'}" data-plat="${esc(x.key)}" onclick="dtPlataforma(this.dataset.plat)">
             <span>${esc(x.emoji)}</span>${esc(x.name)}${x.links.length ? `<em>${x.links.length}</em>` : ''}</button>`).join('')}
@@ -338,7 +438,7 @@ function panelHTML(tab) {
         ${dls.length ? reporte : ''}`;
     }
     if (!dls.length) return `<p class="dt-empty">${t('Todavía no hay descargas.', 'No downloads yet.')}</p>`;
-    return linksHTML(dls) + reporte;
+    return avisoInvitado + linksHTML(dls) + reporte;
   }
   if (tab.k === 'capturas') {
     const imgs = imagenesDe(d);
@@ -395,8 +495,11 @@ function pieHTML() {
     if (preview) return directo;
     return pieBotones(id, d, liked, fav, likes) + directo;
   }
+  const sinDescarga = d.locked && !preview
+    ? (actual.boveda === 'cargando' ? t('Abriendo…', 'Opening…') : `🔒 ${t('Protegido', 'Protected')}`)
+    : t('Sin descarga', 'No download');
   const principal = !dls.length
-    ? `<span class="btn dt-dl btn-disabled">${icon('download', 'icon icon-sm')} ${t('Sin descarga', 'No download')}</span>`
+    ? `<span class="btn dt-dl btn-disabled">${icon('download', 'icon icon-sm')} ${sinDescarga}</span>`
     : dls.length === 1
       ? `<a class="btn dt-dl" href="${esc(safeLink(dls[0].link))}" target="_blank" rel="noopener"${preview ? '' : ` onclick="trackDownload('${id}')"`}>${icon('download', 'icon icon-sm')} ${texto}</a>`
       : `<button class="btn dt-dl" onclick="dtMenuDescargas()">${icon('download', 'icon icon-sm')} ${texto} <small>▾</small></button>`;
@@ -428,27 +531,54 @@ function colocarRing() {
   $('dt-dots').innerHTML = tabs.length > 1 ? tabs.map((_, i) => `<span class="${i === activa ? 'on' : ''}"></span>`).join('') : '';
 }
 
+// Cambio de pestaña en 2 pasos (antes las dos se encimaban girando como cubo y el texto se trababa):
+//   1) la de antes se desvanece hacia un lado (130 ms)
+//   2) la nueva entra del otro lado y la altura cambia suave (240 ms)
+// Si tocas varias pestañas rápido, solo se pinta la última (nunca quedan dos encimadas).
+let turno = 0;
+let saliendo = null;   // animación de salida en curso
+let pendiente = null;  // la pestaña que se pinta al terminar de salir la anterior
+const EASE = 'cubic-bezier(.2, .8, .2, 1)';
 function mostrarPanel(dir = 0) {
   const stage = $('dt-stage');
-  const nuevo = document.createElement('div');
-  nuevo.className = 'dt-panel activo';
-  nuevo.innerHTML = panelHTML(tabs[activa]);
-  const viejos = [...stage.querySelectorAll('.dt-panel')];
-  // El centro del cubo queda a medio ancho detrás de la pantalla (así giran las dos caras juntas)
-  stage.style.setProperty('--dz', `-${Math.round(Math.max(200, stage.clientWidth - 32) / 2)}px`);
-  stage.appendChild(nuevo);
-  viejos.forEach(v => {
-    if (dir && !sinAnimacion() && v.classList.contains('activo')) {
-      // Giro de cubo: la pestaña de antes se va de lado y la nueva entra del otro
-      v.classList.remove('activo');
-      v.classList.add('saliendo', dir > 0 ? 'out-next' : 'out-prev');
-      nuevo.classList.add(dir > 0 ? 'in-next' : 'in-prev');
-      setTimeout(() => v.remove(), 580);
-    } else v.remove();
-  });
+  const yo = ++turno;
   const tab = tabs[activa];
-  if (tab.k === 'info' && !actual.preview && window.loadItemRating) window.loadItemRating(actual.id);
-  if (tab.k === 'chat') cargarChat();
+  const viejo = stage.querySelector('.dt-panel');
+  const animar = !!(dir && viejo && !sinAnimacion() && viejo.animate);
+
+  const poner = () => {
+    if (yo !== turno || !actual) return;
+    const h0 = stage.offsetHeight;
+    if (stage.getAnimations) stage.getAnimations().forEach(a => a.cancel());
+    const nuevo = document.createElement('div');
+    nuevo.className = 'dt-panel';
+    nuevo.innerHTML = panelHTML(tab);
+    stage.replaceChildren(nuevo);
+    if (animar) {
+      const h1 = stage.offsetHeight;
+      if (Math.abs(h1 - h0) > 4) stage.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 240, easing: EASE });
+      nuevo.animate([{ opacity: 0, transform: `translateX(${dir * 26}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE });
+    }
+    if (tab.k === 'info' && !actual.preview && window.loadItemRating) window.loadItemRating(actual.id);
+    if (tab.k === 'chat') cargarChat();
+  };
+
+  if (!animar) {
+    if (saliendo) { saliendo.cancel(); saliendo = null; }
+    pendiente = null;
+    poner();
+    return;
+  }
+  pendiente = poner;
+  if (saliendo) return; // la de antes ya se está yendo: al terminar se pinta la última que elegiste
+  viejo.style.pointerEvents = 'none';
+  saliendo = viejo.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-dir * 22}px)` }], { duration: 130, easing: 'ease-in', fill: 'forwards' });
+  saliendo.onfinish = () => {
+    saliendo = null;
+    const p = pendiente;
+    pendiente = null;
+    if (p) p();
+  };
 }
 
 function irA(i, dir) {
@@ -558,7 +688,8 @@ document.addEventListener('scroll', (e) => {
 function showDetail(type, id, d, opts = {}) {
   if (!d) return;
   const preview = !!opts.preview;
-  actual = { type, id, d, preview };
+  const protegido = !preview && d.locked && !(d.downloads || []).length;
+  actual = { type, id, d, preview, boveda: protegido ? 'cargando' : '' };
   platActiva = null; // cada mod empieza en la plataforma de este celular
   window.currentItemRatingId = preview ? null : id;
   window.currentItemType = type;
@@ -587,6 +718,7 @@ function showDetail(type, id, d, opts = {}) {
   current = preview ? null : { id, type };
   window.refreshDetailAdmin();
   openPopup('detail-popup');
+  if (protegido) abrirBoveda(id);
 }
 
 // Vista previa desde el editor del panel (se abre encima del editor, sin guardar nada)
@@ -651,11 +783,9 @@ window.refreshDetailAdmin = () => {
 };
 const A_customDe = (type, id) => !!(((live().customs || {})[type]) || {})[id];
 
-const guard = () => window.exigirRegistro && window.exigirRegistro();
-
 // Si el link está reportado como caído, los usuarios ven "en mantenimiento" (el admin sí puede entrar)
+// (ya no hace falta sesión para VER un mod: los invitados lo ven y tienen 1 descarga de prueba)
 function openItem(type, id, opts) {
-  if (guard()) return;
   const d = FNF.itemOf(id);
   // Borradores, secretos sin enlace y programados que aún no llegan a su hora
   if (d && FNF.puedeVer && !FNF.puedeVer(id)) {

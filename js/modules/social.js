@@ -354,9 +354,10 @@ window.addModComment = async () => {
   }
 
   try {
+    const real = FNF.perfilReal ? await FNF.perfilReal() : { nombre: profileName(p), foto: profilePhoto(p) };
     const key = push(ref(db, `mod_comments/${currentCommentsId}`)).key;
     const nuevo = {
-      ownerKey: u.uid, user: profileName(p).slice(0, 40), link: '#', avatar: profilePhoto(p),
+      ownerKey: u.uid, user: String(real.nombre).slice(0, 40), link: '#', avatar: real.foto || '',
       text, date: new Date().toLocaleString().slice(0, 40), likes: 0, isPinned: false
     };
     // Si es una respuesta, se guarda a qué comentario (hilo) pertenece

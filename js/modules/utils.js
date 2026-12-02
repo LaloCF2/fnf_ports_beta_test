@@ -63,7 +63,7 @@ const stringToColor = (str = '') => {
 };
 
 // Imágenes: si un asset local no existe (p. ej. probando en local), se carga desde el repo de GitHub.
-const REMOTE_ASSETS = 'https://raw.githubusercontent.com/LaloCF2/fnf_ports/main/';
+const REMOTE_ASSETS = 'https://raw.githubusercontent.com/LaloCF2/fnf_ports_beta_test/main/';
 document.addEventListener('error', (e) => {
   const img = e.target;
   if (!(img instanceof HTMLImageElement)) return;
@@ -170,6 +170,6 @@ const copyText = (txt, okMsg) => {
 window.FNF = {
   store, getProfile, profileName, profilePhoto, t, esc, icon, vibrate, openPopup, closePopup, toast, stringToColor,
   weekKey, compact, timeAgo, minRam, compatOf, engineOf, isAdmin, fi, safeAvatar, dayKey, fmtDateTime, downloadJSON, copyText,
-  nombreReservado, marcoValido
+  nombreReservado, marcoValido, REMOTE_ASSETS
 };
 })();

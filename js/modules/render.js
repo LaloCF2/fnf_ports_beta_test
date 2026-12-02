@@ -199,6 +199,8 @@ function applyCustom(kind, custom) {
     const c = custom[id];
     if (c && c.removed) return;
     merged[id] = c ? { ...d, ...c, edited: true } : d;
+    // Protegido (secreto / borrador / programado): sus links están en la bóveda, no se usan los del archivo
+    if (c && c.locked) merged[id].downloads = [];
   });
   window[k.data] = merged;
 }

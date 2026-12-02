@@ -1,0 +1,8 @@
+# Reglas de Firebase: se pegan en la consola de Firebase, no se publican (no hace falta dar el mapa de la base de datos)
+database.rules.json
+
+# Cosas del editor y del sistema
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

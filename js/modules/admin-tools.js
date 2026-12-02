@@ -5,10 +5,13 @@ const { esc, fi, toast, timeAgo, fmtDateTime, dayKey, downloadJSON, store } = FN
 const A = window.ADMIN;
 const live = A.live;
 
-Object.assign(A.ui, { tool: 'respaldo', logFilter: 'todos', logQuery: '' });
+Object.assign(A.ui, { tool: 'seguridad', logFilter: 'todos', logQuery: '' });
 const SUBS = [
+  ['seguridad', 'Seguridad', 'shield'],
   ['respaldo', 'Respaldo', 'database'],
   ['links', 'Revisar links', 'link'],
+  ['imagenes', 'Imágenes', 'image'],
+  ['notas', 'Notas', 'notes'],
   ['moderacion', 'Moderación', 'filter'],
   ['actividad', 'Actividad', 'history']
 ];
@@ -18,11 +21,71 @@ const NODOS = ['usuarios', 'mod_comments', 'mod_requests', 'likes', 'likes_regis
   'ratings', 'notificaciones', 'notifications', 'site_config', 'mods_custom', 'apks_custom', 'scripts_custom', 'broken_links',
   'support_tickets', 'verified_users', 'banned_users', 'pinned_mods', 'new_mods_status', 'updates_led', 'scripts_recomendados',
   'last_comment_time', 'user_notifications', 'request_cooldown', 'ticket_cooldown', 'comment_cooldown', 'admin_log', 'comments', 'reports', 'dev_progress',
-  'broken_reports', 'dl_last'];
+  'broken_reports', 'dl_last', 'vault', 'admin_notes'];
+
+// ---- Seguridad: lo que un desconocido NO debe poder leer (se prueba sin sesión, como lo haría alguien desde la consola) ----
+const PRIVADOS = [
+  ['vault', 'Links protegidos (secretos, borradores, programados)'],
+  ['usuarios', 'Perfiles y correos de los usuarios'],
+  ['support_tickets', 'Reportes y mensajes de soporte'],
+  ['admin_log', 'Tu registro de actividad'],
+  ['admin_notes', 'Tus notas privadas'],
+  ['user_notifications', 'Mensajes privados'],
+  ['dl_last', 'Historial de descargas por usuario']
+];
+let seguridad = { probando: false, res: null, worker: null };
+let imagenes = { cargando: false, lista: null, error: '' };
+let notasTimer = null;
 
 let checker = { running: false, results: null, done: 0, total: 0 };
 
 const PANELS = {
+  seguridad() {
+    const sin = sinProteger();
+    const enArchivo = linksEnArchivo();
+    return `<div class="card glass">
+      <div class="av-head"><span class="av-icon">${fi('shield', 34)}</span>
+        <div class="grow"><h3>Revisión de seguridad</h3><p>Prueba tu base de datos <b>como si fueras un desconocido</b> (sin sesión, igual que alguien escribiendo en la consola F12).</p></div>
+        ${A.btn('search', seguridad.probando ? 'Probando…' : 'Probar ahora', 'adminProbarSeguridad()', 'btn')}</div>
+      <div id="sec-res">${pintarSeguridad()}</div>
+    </div>
+    <div class="card glass">
+      <h3>${fi('lock', 20)} Links protegidos</h3>
+      <div class="sec-row"><span>${sin.length ? '⚠️' : '✅'}</span><div class="grow"><b>${sin.length ? `${sin.length} secreto(s)/borrador(es)/programado(s) con links todavía públicos` : 'Todos los secretos, borradores y programados tienen sus links en la bóveda'}</b>
+        <small>${sin.length ? esc(sin.map(x => x.d.title).slice(0, 6).join(', ')) + (sin.length > 6 ? '…' : '') : 'Nadie puede sacar esos links antes de tiempo, ni desde la consola.'}</small></div>
+        ${sin.length ? A.btn('lock', 'Proteger ahora', 'adminProtegerTodo()', 'btn') : ''}</div>
+      <div class="sec-row"><span>${enArchivo.length ? '⚠️' : '✅'}</span><div class="grow"><b>${enArchivo.length ? `${enArchivo.length} secreto(s) con links escritos en los archivos data-*.js` : 'Ningún secreto tiene links en los archivos públicos'}</b>
+        <small>${enArchivo.length ? 'Esos archivos se pueden ver en GitHub. Borra ahí sus "downloads" (ya están en la bóveda): ' + esc(enArchivo.map(x => `${x.d.title} (${x.id})`).join(', ')) : 'Los archivos del repo son públicos: ahí solo deben ir los mods normales.'}</small></div></div>
+    </div>
+    <div class="card glass">
+      <h3>${fi('info', 20)} Cómo está protegida tu página</h3>
+      <div class="sec-row"><span>🛡️</span><div><b>Las reglas de Firebase mandan</b><small>Todo lo que alguien intente desde la consola pasa por las reglas del servidor: solo tu cuenta puede editar mods, banear, ver reportes o leer correos. Copiar el código de la página no le da acceso a nada.</small></div></div>
+      <div class="sec-row"><span>🔑</span><div><b>El token de Telegram no está en la página</b><small>Vive como variable secreta en el Worker de Cloudflare. El Worker revisa la firma de la sesión de Google en cada mensaje.</small></div></div>
+      <div class="sec-row"><span>🙈</span><div><b>La "apiKey" de Firebase sí es pública (y está bien)</b><small>Es como el nombre de tu base de datos, no una contraseña. Lo que protege son las reglas. Para más blindaje puedes activar <b>App Check</b> en la consola de Firebase.</small></div></div>
+      <div class="sec-row"><span>🧾</span><div><b>Comentarios y pedidos</b><small>El servidor revisa que el nombre sea el del perfil real (nadie puede comentar como "LaloCF"), que no se inflen likes y que se respete la espera entre mensajes.</small></div></div>
+    </div>`;
+  },
+
+  imagenes() {
+    return `<div class="card glass">
+      <div class="av-head"><span class="av-icon">${fi('image', 34)}</span>
+        <div class="grow"><h3>Imágenes subidas</h3><p>Las que subiste con 📤 en los editores. Se guardan en tu Worker de Cloudflare (gratis hasta 1 GB).</p></div>
+        ${A.btn('upload', 'Subir', 'adminSubirImagenes()', 'btn')}</div>
+      <div class="adm-actions">${A.btn('refresh', 'Actualizar', 'adminCargarImagenes(true)')}</div>
+      <div id="img-list">${pintarImagenes()}</div>
+      ${A.note('antes de borrar una imagen, asegúrate de que ningún mod o bloque del Inicio la use (si no, saldrá rota).')}
+    </div>`;
+  },
+
+  notas() {
+    return `<div class="card glass">
+      <div class="av-head"><span class="av-icon">${fi('notes', 34)}</span>
+        <div class="grow"><h3>Mis notas</h3><p>Ideas, pendientes, links… Solo tú las ves (se guardan solas en Firebase).</p></div>
+        <small id="notas-estado"></small></div>
+      <textarea id="notas-txt" class="field notas-area" maxlength="20000" placeholder="- Portear el mod X&#10;- Revisar links de MediaFire&#10;- Responder a…" oninput="adminNotasCambio()">Cargando…</textarea>
+    </div>`;
+  },
+
   respaldo() {
     const ultimo = store.get('fnf_last_backup');
     return `<div class="card glass">
@@ -110,6 +173,9 @@ A.TAB.herramientas = {
     <div id="tool-panel">${PANELS[A.ui.tool]()}</div>`,
   async list() {
     if (A.ui.tool === 'links') pintarLinks();
+    if (A.ui.tool === 'imagenes' && !imagenes.lista && !imagenes.cargando) window.adminCargarImagenes();
+    if (A.ui.tool === 'notas') cargarNotas();
+    if (A.ui.tool === 'seguridad' && !seguridad.res && !seguridad.probando) window.adminProbarSeguridad();
     if (A.ui.tool !== 'actividad') return;
     const log = await A.loadLog();
     if (!A.visible('herramientas') || A.ui.tool !== 'actividad') return;
@@ -133,6 +199,150 @@ window.adminIrHerramientas = (sub) => {
   window.renderAdminTab('herramientas');
 };
 
+// ---- Seguridad ----
+// Secretos / borradores / programados que todavía tienen los links públicos (guardados antes de la bóveda)
+function sinProteger() {
+  const out = [];
+  Object.entries(FNF.KINDS).forEach(([kind, k]) => {
+    Object.entries(window[k.data] || {}).forEach(([id, d]) => {
+      if (d && !d.removed && A.esProtegido && A.esProtegido(d) && !d.locked && (d.downloads || []).length) out.push({ id, kind, d });
+    });
+  });
+  return out;
+}
+// Secretos cuyos links también están escritos en data-*.js (público en GitHub)
+function linksEnArchivo() {
+  const out = [];
+  Object.entries(FNF.KINDS).forEach(([kind, k]) => {
+    Object.entries(A.baseOf(kind)).forEach(([id, base]) => {
+      const d = (window[k.data] || {})[id] || base;
+      if ((d.hidden || d.draft) && (base.downloads || []).length) out.push({ id, kind, d });
+    });
+  });
+  return out;
+}
+function pintarSeguridad() {
+  if (seguridad.probando) return `<p class="adm-count">${fi('search', 16)} Probando…</p>`;
+  if (!seguridad.res) return '';
+  const malos = seguridad.res.filter(r => r.status === 200);
+  const filas = seguridad.res.map(r => {
+    const ok = r.status === 401 || r.status === 403;
+    return `<div class="sec-row"><span>${ok ? '✅' : r.status === 200 ? '❌' : '❔'}</span><div class="grow"><b>${esc(r.label)}</b>
+      <small>${ok ? 'Bloqueado para desconocidos.' : r.status === 200 ? `¡Cualquiera puede leer "${esc(r.p)}"! Publica las reglas nuevas (database.rules.json).` : 'No se pudo probar (¿sin internet?).'}</small></div></div>`;
+  }).join('');
+  const w = seguridad.worker;
+  const worker = !w ? `<div class="sec-row"><span>❔</span><div><b>Worker de Cloudflare</b><small>No está configurado (Avisos → Telegram).</small></div></div>`
+    : w.error ? `<div class="sec-row"><span>❌</span><div><b>Worker de Cloudflare</b><small>No respondió. Revisa la dirección en Avisos → Telegram.</small></div></div>`
+      : `<div class="sec-row"><span>${Number(w.version) >= 6 ? '✅' : '⚠️'}</span><div><b>Worker de Cloudflare · versión ${esc(w.version || '?')}</b>
+        <small>${Number(w.version) >= 6 ? 'Al día.' : 'Pega el nuevo tools/telegram-worker.js en Cloudflare y dale Deploy (para GameBanana e imágenes).'}
+        ${(w.origenes_permitidos || []).length ? ` · Solo acepta: ${esc(w.origenes_permitidos.join(', '))}` : ' · ⚠️ Pon ALLOWED_ORIGIN = https://lalocf-ports.xubi.org en sus variables.'}
+        ${w.imagenes ? ' · Imágenes: listo.' : ' · Imágenes: falta conectar el KV "IMAGES".'}
+        ${w.token_configurado ? '' : ' · ⚠️ Falta TELEGRAM_TOKEN.'}</small></div></div>`;
+  return `<p class="tg-result ${malos.length ? 'bad' : 'ok'}">${malos.length ? `⚠️ ${malos.length} sección(es) se pueden leer sin permiso. Publica las reglas nuevas en Firebase → Realtime Database → Reglas.` : '🛡️ Todo lo privado está bloqueado para desconocidos.'}</p>${filas}${worker}`;
+}
+window.adminProbarSeguridad = async () => {
+  if (seguridad.probando) return;
+  seguridad.probando = true;
+  const pintar = () => { const el = document.getElementById('sec-res'); if (el) el.innerHTML = pintarSeguridad(); };
+  pintar();
+  const base = String((FB.app && FB.app.options && FB.app.options.databaseURL) || '').replace(/\/+$/, '');
+  // Sin sesión y sin el SDK: exactamente lo que vería alguien desde la consola o con un programa
+  seguridad.res = await Promise.all(PRIVADOS.map(async ([p, label]) => {
+    try { const r = await fetch(`${base}/${p}.json?shallow=true`, { cache: 'no-store', credentials: 'omit' }); return { p, label, status: r.status }; } catch (e) { return { p, label, status: 0 }; }
+  }));
+  const url = window.urlWorker ? window.urlWorker() : '';
+  seguridad.worker = null;
+  if (url) { try { seguridad.worker = await (await fetch(url, { cache: 'no-store' })).json(); } catch (e) { seguridad.worker = { error: true }; } }
+  seguridad.probando = false;
+  if (A.visible('herramientas') && A.ui.tool === 'seguridad') pintar();
+};
+window.adminProtegerTodo = async () => {
+  const lista = sinProteger();
+  if (!lista.length) return toast('No hay nada pendiente.', 'check');
+  if (!confirm(`¿Mover los links de ${lista.length} elemento(s) a la bóveda protegida?`)) return;
+  let ok = 0;
+  for (const x of lista) {
+    try {
+      await A.guardarItem(x.kind, x.id, { downloads: x.d.downloads || [], draft: x.d.draft || null, hidden: x.d.hidden || null, publishAt: Number(x.d.publishAt) || null });
+      ok++;
+    } catch (err) { console.warn('Proteger', x.id, err.message); }
+  }
+  A.log('config:security', `Protegió los links de ${ok} elemento(s) en la bóveda`);
+  toast(`Listo: ${ok} protegido(s).`, 'lock');
+  setTimeout(() => window.renderAdminTab('herramientas'), 600);
+};
+
+// ---- Imágenes subidas ----
+function pintarImagenes() {
+  if (imagenes.cargando) return `<p class="adm-count">Cargando…</p>`;
+  if (imagenes.error) return `<p class="tg-result bad">${esc(imagenes.error)}</p>`;
+  if (!imagenes.lista) return '';
+  if (!imagenes.lista.length) return `<div class="empty-state">${fi('image', 48)}<p>Todavía no has subido imágenes.</p></div>`;
+  const kb = (n) => n ? `${Math.round(n / 1024)} KB` : '';
+  const total = imagenes.lista.reduce((a, x) => a + (Number(x.size) || 0), 0);
+  return `<p class="adm-count">${imagenes.lista.length} imagen(es) · ${(total / 1048576).toFixed(1)} MB de 1024 MB</p>
+    <div class="img-grid">${imagenes.lista.map(x => `
+      <div class="img-cell">
+        <img src="${esc(x.url)}" alt="" loading="lazy">
+        <small>${x.ts ? FNF.fmtDateTime(x.ts).split(' · ')[0] : ''} ${kb(x.size)}</small>
+        <div class="adm-actions">${A.btn('copy', 'Copiar', `adminCopiar(${esc(JSON.stringify(x.url))})`)}${A.btn('trash', 'Borrar', `adminBorrarImagen(${esc(JSON.stringify(x.key))})`, 'btn-danger')}</div>
+      </div>`).join('')}</div>`;
+}
+const repintarImagenes = () => { const el = document.getElementById('img-list'); if (el) el.innerHTML = pintarImagenes(); };
+window.adminCargarImagenes = async (forzar) => {
+  if (imagenes.cargando || (imagenes.lista && !forzar)) return;
+  imagenes = { cargando: true, lista: null, error: '' };
+  repintarImagenes();
+  try {
+    const r = await A.llamarWorker({ imgList: true });
+    imagenes.lista = (r.images || []).sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+  } catch (err) { imagenes.error = err.message; }
+  imagenes.cargando = false;
+  repintarImagenes();
+};
+window.adminSubirImagenes = async () => {
+  const urls = await FNF.elegirYSubir(true);
+  if (urls.length) { A.log('config:images', `Subió ${urls.length} imagen(es)`); window.adminCargarImagenes(true); }
+};
+window.adminBorrarImagen = async (key) => {
+  if (!confirm('¿Borrar esta imagen? Si algún mod o bloque la usa, ahí saldrá rota.')) return;
+  try {
+    await A.llamarWorker({ imgDelete: key });
+    imagenes.lista = (imagenes.lista || []).filter(x => x.key !== key);
+    repintarImagenes();
+    A.log('config:images', 'Borró una imagen subida', key);
+  } catch (err) { toast(err.message, 'alert'); }
+};
+
+// ---- Notas privadas (admin_notes: solo el admin las lee y escribe) ----
+async function cargarNotas() {
+  const tx = document.getElementById('notas-txt');
+  if (!tx) return;
+  try {
+    const v = (await get(ref(db, 'admin_notes'))).val() || {};
+    if (document.activeElement !== tx) tx.value = v.text || '';
+    document.getElementById('notas-estado').textContent = v.updatedAt ? `Guardado ${timeAgo(v.updatedAt)}` : '';
+  } catch (err) {
+    tx.value = '';
+    document.getElementById('notas-estado').textContent = 'Publica las reglas nuevas para usar las notas.';
+  }
+}
+window.adminNotasCambio = () => {
+  const est = document.getElementById('notas-estado');
+  if (est) est.textContent = 'Escribiendo…';
+  clearTimeout(notasTimer);
+  notasTimer = setTimeout(async () => {
+    const tx = document.getElementById('notas-txt');
+    if (!tx) return;
+    try {
+      await set(ref(db, 'admin_notes'), { text: tx.value.slice(0, 20000), updatedAt: Date.now() });
+      if (document.getElementById('notas-estado')) document.getElementById('notas-estado').textContent = 'Guardado ✓';
+    } catch (err) {
+      if (document.getElementById('notas-estado')) document.getElementById('notas-estado').textContent = 'No se pudo guardar.';
+    }
+  }, 900);
+};
+
 // ---- Respaldo ----
 window.adminRespaldo = async () => {
   const out = document.getElementById('backup-result');
@@ -150,13 +360,15 @@ window.adminRespaldo = async () => {
 };
 
 // ---- Revisor de links ----
-function todosLosLinks() {
+// (también los protegidos: se leen de la bóveda)
+async function todosLosLinks() {
   const out = [];
-  Object.entries(FNF.KINDS).forEach(([kind, k]) => {
-    Object.entries(window[k.data] || {}).forEach(([id, d]) => {
-      (d.downloads || []).forEach(dl => { if (/^https?:\/\//i.test(dl.link || '')) out.push({ id, kind, name: dl.name, url: dl.link }); });
-    });
-  });
+  for (const [kind, k] of Object.entries(FNF.KINDS)) {
+    for (const [id, d] of Object.entries(window[k.data] || {})) {
+      const dls = d.locked ? await A.linksDe(id).catch(() => []) : (d.downloads || []);
+      dls.forEach(dl => { if (/^https?:\/\//i.test(dl.link || '')) out.push({ id, kind, name: dl.name, url: dl.link }); });
+    }
+  }
   return out;
 }
 
@@ -197,7 +409,7 @@ window.adminRevisarLinks = async () => {
   const url = ((live().config || {}).telegram || {}).url;
   if (!url) return toast('Primero configura el Worker en Avisos → Telegram.', 'alert');
   if (checker.running) return;
-  const links = todosLosLinks();
+  const links = await todosLosLinks();
   checker = { running: true, results: [], done: 0, total: links.length };
   pintarLinks();
   for (let i = 0; i < links.length; i += 15) {

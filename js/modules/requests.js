@@ -85,9 +85,10 @@ window.enviarSolicitudMod = async () => {
       return;
     }
     const key = push(ref(db, 'mod_requests')).key;
+    const real = FNF.perfilReal ? await FNF.perfilReal() : { nombre: profileName(getProfile()) };
     await update(ref(db), {
       [`mod_requests/${key}`]: {
-        modName: name.slice(0, 80), link: link.slice(0, 300), user: profileName(getProfile()).slice(0, 40),
+        modName: name.slice(0, 80), link: link.replace(/^https?:/i, m => m.toLowerCase()).slice(0, 300), user: String(real.nombre).slice(0, 40),
         ownerKey: uid, votes: 1, voters: { [uid]: true }, status: 'Pendiente', timestamp: Date.now()
       },
       [`request_cooldown/${uid}`]: serverTimestamp()

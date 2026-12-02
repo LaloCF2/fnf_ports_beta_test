@@ -248,6 +248,9 @@ A.TAB.resumen = {
       A.btn('bell', 'Publicar aviso', "adminIrAvisos('campana')"),
       A.btn('database', 'Respaldo', "adminIrHerramientas('respaldo')"),
       A.btn('link', 'Revisar links', "adminIrHerramientas('links')"),
+      A.btn('shield', 'Seguridad', "adminIrHerramientas('seguridad')"),
+      A.btn('image', 'Subir imágenes', "adminIrHerramientas('imagenes')"),
+      A.btn('notes', 'Mis notas', "adminIrHerramientas('notas')"),
       A.btn('edit', 'Editar inicio', 'homeIrEditar()'),
       A.btn('tools', maint ? 'Apagar mantenimiento' : 'Mantenimiento', 'adminMantenimientoRapido()', maint ? 'btn-danger' : 'btn-ghost')
     ].join('');

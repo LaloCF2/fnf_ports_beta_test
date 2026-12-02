@@ -21,6 +21,7 @@ const proxyUrl = () => {
   const cfg = (window.live && window.live.config) || {};
   return (cfg.telegram && cfg.telegram.url) || TELEGRAM_PROXY_URL;
 };
+window.urlWorker = proxyUrl; // lo usan también el editor (subir imágenes, GameBanana) y el revisor de links
 
 // Envía un texto al bot. Devuelve { ok, ayuda } con una explicación clara si falla.
 window.enviarAvisoTelegram = async (text, url = proxyUrl()) => {
@@ -37,7 +38,7 @@ window.enviarAvisoTelegram = async (text, url = proxyUrl()) => {
     return {
       ok: false,
       ayuda: `No se pudo hablar con el Worker. Puede ser: 1) la dirección está mal (debe terminar en .workers.dev y tener "Deploy"), ` +
-        `o 2) el Worker no acepta ${aqui}: en ALLOWED_ORIGIN pon ${location.origin === 'null' ? 'https://lalocf2.github.io y prueba desde ahí' : location.origin}.`
+        `o 2) el Worker no acepta ${aqui}: en ALLOWED_ORIGIN pon ${location.origin === 'null' ? 'https://lalocf-ports.xubi.org y prueba desde ahí' : location.origin}.`
     };
   }
   const body = await res.text().catch(() => '');
@@ -54,7 +55,7 @@ window.enviarAvisoTelegram = async (text, url = proxyUrl()) => {
     ayuda = `El Worker no envió el aviso: ${err}`;
   } else if (res.status === 403 || /origen/i.test(err)) {
     ayuda = `El Worker no acepta esta página (${origin}). En Cloudflare → tu Worker → Settings → Variables, pon en ALLOWED_ORIGIN exactamente: ${location.origin}` +
-      (location.origin.includes('lalocf2.github.io') ? '' : ' (o prueba desde lalocf2.github.io)');
+      (location.origin.includes('lalocf-ports.xubi.org') ? '' : ' (o prueba desde lalocf-ports.xubi.org)');
   } else if (/unauthorized|401/i.test(err)) {
     ayuda = 'Telegram rechazó el token del bot. Copia el token NUEVO de BotFather en la variable secreta TELEGRAM_TOKEN del Worker (sin espacios) y vuelve a hacer Deploy.';
   } else if (/chat not found|400/i.test(err)) {

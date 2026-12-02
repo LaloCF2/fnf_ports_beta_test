@@ -19,6 +19,59 @@ const servidor = (u) => {
 };
 FNF.servidor = servidor;
 
+// ==========================================
+// SUBIR IMÁGENES (desde la galería del celular o la PC)
+// Se achican y se pasan a WebP aquí mismo (pesan mucho menos) y se suben al Worker (Workers KV).
+// ==========================================
+const elegirArchivos = (multiple) => new Promise(resolve => {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'image/*';
+  inp.multiple = !!multiple;
+  inp.onchange = () => resolve([...(inp.files || [])]);
+  inp.click();
+});
+const comoBase64 = (blob) => new Promise((ok, mal) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).split(',')[1] || '');
+  r.onerror = mal;
+  r.readAsDataURL(blob);
+});
+async function comprimir(file, max = 1600, calidad = 0.82) {
+  if (file.type === 'image/gif') return file; // los GIF se suben tal cual (para que sigan animados)
+  const bmp = await createImageBitmap(file).catch(() => null);
+  if (!bmp) return file;
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k);
+  c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const webp = await new Promise(r => c.toBlob(r, 'image/webp', calidad));
+  if (webp && webp.type === 'image/webp') return webp;
+  return (await new Promise(r => c.toBlob(r, 'image/jpeg', calidad))) || file; // Safari viejito no hace WebP
+}
+FNF.subirImagen = async (file) => {
+  if (!file || !/^image\//.test(file.type)) throw new Error('Ese archivo no es una imagen.');
+  if (file.size > 15 * 1024 * 1024) throw new Error('La imagen pesa más de 15 MB.');
+  const blob = await comprimir(file);
+  if (blob.size > 1.5 * 1024 * 1024) throw new Error('Aun comprimida pesa más de 1.5 MB. Prueba con una más pequeña.');
+  const data = await comoBase64(blob);
+  const r = await window.ADMIN.llamarWorker({ upload: { type: blob.type || file.type, data, name: file.name } });
+  return r.url;
+};
+// Elige 1 o varias imágenes, las sube y devuelve sus enlaces
+FNF.elegirYSubir = async (multiple) => {
+  const files = await elegirArchivos(multiple);
+  if (!files.length) return [];
+  FNF.toast(files.length > 1 ? `Subiendo ${files.length} imágenes…` : 'Subiendo imagen…', 'upload');
+  const urls = [];
+  for (const f of files) {
+    try { urls.push(await FNF.subirImagen(f)); } catch (err) { FNF.toast(`${f.name}: ${err.message}`, 'alert'); }
+  }
+  if (urls.length) FNF.toast(urls.length > 1 ? `${urls.length} imágenes subidas.` : 'Imagen subida.', 'check');
+  return urls;
+};
+
 // Secciones de la página para los botones
 const SECCIONES = [['#home', 'Inicio'], ['#mods', 'MODs'], ['#apks', 'Bases'], ['#scripts', 'Scripts'], ['#help', 'Ayuda'], ['#contact', 'Redes / contacto']];
 const opcionesItems = (sel) => Object.entries(FNF.KINDS).map(([, k]) =>
@@ -137,7 +190,8 @@ const TIPOS = {
         ${i === 0 ? '<span class="fr-badge">⭐ Principal</span>' : ''}
         <input class="field" data-k="url" inputmode="url" placeholder="https://... o assets/images/..." value="${esc(r.url)}">
       </div>`,
-    extra: (r, i) => (i > 0 ? `<button type="button" data-a="top" title="Hacerla la principal">⭐</button>` : ''),
+    extra: (r, i) => `<button type="button" data-a="subir" title="Subir una imagen desde tu celular o PC">📤</button>` +
+      (i > 0 ? `<button type="button" data-a="top" title="Hacerla la principal">⭐</button>` : ''),
     valido: (r) => !r.url || /^(https?:\/\/|assets\/)\S+$/i.test(r.url.trim())
   }
 };
@@ -169,7 +223,8 @@ FNF.Filas = (el, tipo, filas, onChange, opciones = {}) => {
           </div>
         </div>`).join('') || `<p class="fr-empty">${opciones.vacio || 'Nada todavía.'}</p>`}
       </div>
-      ${rows.length < max ? `<button type="button" class="fr-add" data-a="add">${icon('plus', 'icon icon-sm')} ${opciones.agregar || T.agregar}</button>` : ''}`;
+      ${rows.length < max ? `<div class="fr-adds"><button type="button" class="fr-add" data-a="add">${icon('plus', 'icon icon-sm')} ${opciones.agregar || T.agregar}</button>
+        ${tipo === 'imagen' ? `<button type="button" class="fr-add" data-a="subirvarias">📤 Subir desde el celular</button>` : ''}</div>` : ''}`;
   }
 
   el.addEventListener('input', (e) => {
@@ -215,6 +270,19 @@ FNF.Filas = (el, tipo, filas, onChange, opciones = {}) => {
       pintar(); avisar();
       const inputs = el.querySelectorAll('.fr-row:last-child input');
       if (inputs[0]) inputs[0].focus();
+      return;
+    }
+    // Subir imágenes: varias de una vez (filas nuevas) o una en su propia caja
+    if (a === 'subirvarias' || a === 'subir') {
+      const i = a === 'subir' ? Number(b.closest('.fr-row').dataset.i) : -1;
+      b.disabled = true;
+      FNF.elegirYSubir(a === 'subirvarias').then(urls => {
+        if (!urls.length) return;
+        if (i >= 0) { rows[i].url = urls[0]; urls.shift(); }
+        // Se reemplazan primero las cajas vacías y luego se agregan nuevas
+        urls.forEach(u => { const vacia = rows.find(r => !r.url); if (vacia) vacia.url = u; else if (rows.length < max) rows.push({ ...T.nuevo(), url: u }); });
+        pintar(); avisar();
+      }).finally(() => { b.disabled = false; });
       return;
     }
     const i = Number(b.closest('.fr-row').dataset.i);

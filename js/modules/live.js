@@ -295,12 +295,20 @@ window.adminNotificarItem = async (id) => {
   toast('Aviso publicado en la campana.', 'bell');
 };
 
-// Copia el enlace para compartir (o el de desbloqueo si es secreto)
-window.adminCopiarEnlace = (id) => {
+// Enlace para compartir. Si es secreto, el de desbloqueo lleva la llave de su bóveda (&k=...):
+// sin esa llave nadie puede leer sus descargas, ni desde la consola.
+FNF.enlaceDe = async (id) => {
   const d = FNF.itemOf(id) || {};
-  const url = `${location.origin}${location.pathname}?${d.hidden ? 'unlock' : 'share'}=${id}`;
-  navigator.clipboard.writeText(url)
-    .then(() => toast(d.hidden ? 'Enlace de desbloqueo copiado 🔒' : 'Enlace copiado.', 'share'))
-    .catch(() => prompt('Copia este enlace:', url));
+  const base = `${location.origin}${location.pathname}`;
+  if (!d.hidden) return `${base}?share=${encodeURIComponent(id)}`;
+  let k = '';
+  if (d.locked && FNF.leerBoveda) { const v = await FNF.leerBoveda(id, d).catch(() => null); k = v && v.key ? v.key : ''; }
+  return `${base}?unlock=${encodeURIComponent(id)}${k ? '&k=' + k : ''}`;
+};
+window.adminCopiarEnlace = async (id) => {
+  const d = FNF.itemOf(id) || {};
+  const url = await FNF.enlaceDe(id);
+  if (d.hidden && !/[?&]k=/.test(url)) toast('Ojo: este secreto todavía no tiene bóveda. Ábrelo en el editor y dale Guardar para protegerlo.', 'alert');
+  FNF.copyText(url, d.hidden ? 'Enlace de desbloqueo copiado 🔒' : 'Enlace copiado.');
 };
 }).catch(err => console.error(err));

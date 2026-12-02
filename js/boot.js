@@ -5,15 +5,50 @@ const { store, t, esc, vibrate, openPopup, toast, getProfile, profileName, profi
 
 // ---- Admin ----
 // Solo se activa cuando Firebase confirma que la sesión de Google es la del admin (auth.js).
-// Aunque alguien lo active a mano en la consola, las reglas de Firebase le niegan cualquier cambio.
-window.isSuperUser = false;
+// Desde la consola (F12) no se puede activar: "isSuperUser" es de solo lectura y setAdminMode revisa la
+// sesión real de Firebase. Y aunque alguien lograra ver los botones, las reglas de Firebase le niegan todo.
+let esAdmin = false;
+Object.defineProperty(window, 'isSuperUser', { get: () => esAdmin, set: () => { }, configurable: false });
+const sesionDeAdmin = () => {
+  const u = window.auth && window.auth.currentUser;
+  return !!(u && window.MI_UID_ADMIN && u.uid === window.MI_UID_ADMIN);
+};
+
+// El panel de admin (≈170 KB) solo se descarga cuando entra la cuenta del admin: la página carga más rápido para todos
+const ADMIN_JS = ['admin-forms', 'admin', 'admin-users', 'admin-content', 'admin-avisos', 'admin-tools', 'admin-home'];
+let panelCargando = null;
+const cargarPanelAdmin = () => {
+  if (panelCargando) return panelCargando;
+  panelCargando = new Promise((resolve, reject) => {
+    ADMIN_JS.forEach((name, i) => {
+      const s = document.createElement('script');
+      s.src = `js/modules/${name}.js`;
+      s.async = false; // se ejecutan en este orden
+      if (i === ADMIN_JS.length - 1) s.onload = resolve;
+      s.onerror = () => { panelCargando = null; reject(new Error('No se pudo cargar ' + name)); };
+      document.body.appendChild(s);
+    });
+  }).then(() => window.fbReady).then(() => new Promise(r => setTimeout(r, 0))).then(() => {
+    if (!esAdmin) return;
+    window.renderAll();
+    if (window.repaintLiveData) window.repaintLiveData();
+    if (window.startAdminListeners) window.startAdminListeners();
+    if (window.currentSection && window.currentSection() === 'admin' && window.openAdminPanel) window.openAdminPanel();
+    if (window.renderHome) window.renderHome();
+  });
+  panelCargando.catch(err => { console.error(err); toast('No se pudo cargar el panel de admin. Recarga la página.', 'alert'); });
+  return panelCargando;
+};
+window.cargarPanelAdmin = cargarPanelAdmin;
+
 window.setAdminMode = (on) => {
-  on = !!on;
-  const changed = on !== window.isSuperUser;
-  window.isSuperUser = on;
+  on = !!on && sesionDeAdmin();
+  const changed = on !== esAdmin;
+  esAdmin = on;
   document.body.classList.toggle('is-admin', on);
   document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', !on));
   if (!on) document.querySelectorAll('.admin-count').forEach(el => { el.hidden = true; });
+  if (on) cargarPanelAdmin();
   if (changed) {
     window.renderAll();
     if (window.repaintLiveData) window.repaintLiveData();
@@ -22,6 +57,12 @@ window.setAdminMode = (on) => {
     if (!on && window.currentSection && window.currentSection() === 'admin') window.selectSection('home');
   }
 };
+
+// Aviso en la consola (F12): mucha gente pega código que "regala cosas" y en realidad les roba la cuenta
+try {
+  console.log('%c¡ALTO!', 'color:#e0245e;font-size:42px;font-weight:800;-webkit-text-stroke:1px #000');
+  console.log('%cEsta consola es para programadores. Si alguien te dijo que pegues algo aquí para "desbloquear" mods o funciones, es una ESTAFA para robar tu cuenta.\nTodo lo importante de esta página está protegido en el servidor: aquí no se puede desbloquear nada.', 'font-size:15px;line-height:1.5');
+} catch (e) { /* sin consola */ }
 
 // Limpieza de datos de versiones viejas que daban "admin" desde el navegador
 store.remove('superUser');
@@ -35,10 +76,17 @@ Object.entries(FNF.KINDS).forEach(([kind, k]) => {
 const params = new URLSearchParams(location.search);
 if (params.has('set_admin')) history.replaceState({}, document.title, location.pathname + location.hash);
 
-// Mods secretos desbloqueados por enlace (?unlock=modId)
+// Mods secretos desbloqueados por enlace (?unlock=modId&k=llave)
+// La llave es la que abre sus descargas en Firebase (bóveda): sin ella, los links no se pueden leer ni desde la consola.
 const modToUnlock = params.get('unlock');
-if (modToUnlock) {
+if (modToUnlock && /^[\w-]{1,60}$/.test(modToUnlock)) {
   const unlocked = store.json('unlocked_mods', []);
+  const llave = params.get('k');
+  if (llave && /^[\w-]{16,64}$/.test(llave)) {
+    const llaves = store.json('unlock_keys', {});
+    llaves[modToUnlock] = llave;
+    store.setJson('unlock_keys', llaves);
+  }
   if (!unlocked.includes(modToUnlock)) {
     unlocked.push(modToUnlock);
     store.setJson('unlocked_mods', unlocked);

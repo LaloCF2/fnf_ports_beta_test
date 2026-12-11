@@ -99,6 +99,8 @@ const imagenesDe = (d) => {
   if (d.img && !imgs.includes(d.img)) imgs = [d.img, ...imgs];
   return imgs.filter(Boolean);
 };
+// Solo las capturas: todas las imágenes MENOS la portada (la portada ya sale arriba del popup)
+const capturasDe = (d) => { const imgs = imagenesDe(d); return d.img ? imgs.filter(x => x !== d.img) : imgs.slice(1); };
 
 // ==========================================
 // PESTAÑAS (las fijas + las que el admin activa en el editor)
@@ -153,7 +155,8 @@ function pestanasDe(d) {
     const B = BASE_TABS[p.type];
     if (B) {
       if (lista.some(x => x.k === p.type)) return; // cada una de las de siempre, solo una vez
-      const n = p.type === 'descargas' ? (d.downloads || []).length : p.type === 'capturas' ? imagenesDe(d).length : 0;
+      const n = p.type === 'descargas' ? (d.downloads || []).length : p.type === 'capturas' ? capturasDe(d).length : 0;
+      if (p.type === 'capturas' && !n) return; // sin capturas (solo portada): la pestaña no sale
       lista.push({ k: p.type, e: p.emoji || B[0], label: p.title || t(B[1], B[2]), n });
       return;
     }
@@ -441,9 +444,9 @@ function panelHTML(tab) {
     return avisoInvitado + linksHTML(dls) + reporte;
   }
   if (tab.k === 'capturas') {
-    const imgs = imagenesDe(d);
+    const imgs = capturasDe(d);
     if (!imgs.length) return `<p class="dt-empty">${t('Sin capturas.', 'No screenshots.')}</p>`;
-    return `<div class="dt-gal">${imgs.map((src, i) => `<button type="button" onclick="dtGaleria(${i})"><img src="${esc(src)}" alt="" loading="lazy"></button>`).join('')}</div>`;
+    return `<div class="dt-gal">${imgs.map((src, i) => `<button type="button" onclick="dtGaleriaCapturas(${i})"><img src="${esc(src)}" alt="" loading="lazy"></button>`).join('')}</div>`;
   }
   if (tab.k === 'chat') {
     return `<div id="dt-chat" class="dt-chat"><p class="dt-empty">${t('Cargando comentarios…', 'Loading comments…')}</p></div>
@@ -654,6 +657,7 @@ window.dtAbrirChat = () => {
 
 // ---- Galería, carrusel de portada y menú de descargas ----
 window.dtGaleria = (i) => { if (actual) window.abrirGaleria(imagenesDe(actual.d), i); };
+window.dtGaleriaCapturas = (i) => { if (actual) window.abrirGaleria(capturasDe(actual.d), i); };
 window.dtMenuDescargas = () => {
   const { id, d, preview } = actual;
   const menu = $('dt-dlmenu');

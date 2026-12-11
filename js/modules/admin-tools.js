@@ -21,7 +21,7 @@ const NODOS = ['usuarios', 'mod_comments', 'mod_requests', 'likes', 'likes_regis
   'ratings', 'notificaciones', 'notifications', 'site_config', 'mods_custom', 'apks_custom', 'scripts_custom', 'broken_links',
   'support_tickets', 'verified_users', 'banned_users', 'pinned_mods', 'new_mods_status', 'updates_led', 'scripts_recomendados',
   'last_comment_time', 'user_notifications', 'request_cooldown', 'ticket_cooldown', 'comment_cooldown', 'admin_log', 'comments', 'reports', 'dev_progress',
-  'broken_reports', 'dl_last', 'vault', 'admin_notes'];
+  'broken_reports', 'dl_last', 'vault', 'admin_notes', 'deleted_accounts'];
 
 // ---- Seguridad: lo que un desconocido NO debe poder leer (se prueba sin sesión, como lo haría alguien desde la consola) ----
 const PRIVADOS = [
@@ -31,7 +31,8 @@ const PRIVADOS = [
   ['admin_log', 'Tu registro de actividad'],
   ['admin_notes', 'Tus notas privadas'],
   ['user_notifications', 'Mensajes privados'],
-  ['dl_last', 'Historial de descargas por usuario']
+  ['dl_last', 'Historial de descargas por usuario'],
+  ['deleted_accounts', 'Cuentas borradas (copias y bloqueos)']
 ];
 let seguridad = { probando: false, res: null, worker: null };
 let imagenes = { cargando: false, lista: null, error: '' };
@@ -56,6 +57,11 @@ const PANELS = {
         ${sin.length ? A.btn('lock', 'Proteger ahora', 'adminProtegerTodo()', 'btn') : ''}</div>
       <div class="sec-row"><span>${enArchivo.length ? '⚠️' : '✅'}</span><div class="grow"><b>${enArchivo.length ? `${enArchivo.length} secreto(s) con links escritos en los archivos data-*.js` : 'Ningún secreto tiene links en los archivos públicos'}</b>
         <small>${enArchivo.length ? 'Esos archivos se pueden ver en GitHub. Borra ahí sus "downloads" (ya están en la bóveda): ' + esc(enArchivo.map(x => `${x.d.title} (${x.id})`).join(', ')) : 'Los archivos del repo son públicos: ahí solo deben ir los mods normales.'}</small></div></div>
+    </div>
+    <div class="card glass">
+      <h3>${fi('users', 20)} Cuentas borradas</h3>
+      <p class="adm-count">Su correo queda bloqueado 6 meses. Copia el UID para quitarlo de Firebase → Authentication.</p>
+      <div id="borradas-list"><p class="empty">Cargando…</p></div>
     </div>
     <div class="card glass">
       <h3>${fi('info', 20)} Cómo está protegida tu página</h3>
@@ -175,7 +181,7 @@ A.TAB.herramientas = {
     if (A.ui.tool === 'links') pintarLinks();
     if (A.ui.tool === 'imagenes' && !imagenes.lista && !imagenes.cargando) window.adminCargarImagenes();
     if (A.ui.tool === 'notas') cargarNotas();
-    if (A.ui.tool === 'seguridad' && !seguridad.res && !seguridad.probando) window.adminProbarSeguridad();
+    if (A.ui.tool === 'seguridad') { if (!seguridad.res && !seguridad.probando) window.adminProbarSeguridad(); pintarBorradas(); }
     if (A.ui.tool !== 'actividad') return;
     const log = await A.loadLog();
     if (!A.visible('herramientas') || A.ui.tool !== 'actividad') return;
@@ -256,6 +262,29 @@ window.adminProbarSeguridad = async () => {
   seguridad.probando = false;
   if (A.visible('herramientas') && A.ui.tool === 'seguridad') pintar();
 };
+// ---- Cuentas borradas: UID para Authentication, días que faltan y quitar el bloqueo ----
+async function pintarBorradas() {
+  const box = document.getElementById('borradas-list');
+  if (!box) return;
+  let lista = {};
+  try { lista = (await get(ref(db, 'deleted_accounts'))).val() || {}; }
+  catch (err) { box.innerHTML = `<p class="tg-result bad">Publica las reglas nuevas para ver esta lista.</p>`; return; }
+  const filas = Object.entries(lista).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
+  box.innerHTML = filas.length ? filas.map(([k, x]) => {
+    const dias = Math.max(0, Math.ceil((Number(x.until) - Date.now()) / 86400000));
+    return `<div class="sec-row"><span>${x.visto ? '👋' : '⏳'}</span><div class="grow">
+        <b>${esc(x.nombre || 'Usuario')}</b>
+        <small>Borrada ${x.at ? fmtDateTime(x.at).split(' · ')[0] : ''} · ${dias ? `bloqueada ${dias} día(s) más` : 'bloqueo terminado'} · ${x.visto ? 'ya vio su despedida' : 'todavía no entra a ver su despedida'}</small>
+        <div class="uid-box"><code>${esc(x.uid || '')}</code></div></div>
+      <div class="adm-actions">${A.btn('copy', 'Copiar UID', `adminCopiar('${esc(x.uid || '')}')`)}${A.btn('refresh', 'Quitar bloqueo', `adminQuitarBloqueo('${esc(k)}')`)}</div></div>`;
+  }).join('') : `<p class="empty">No has borrado ninguna cuenta.</p>`;
+}
+window.adminQuitarBloqueo = async (k) => {
+  if (!confirm('¿Quitar el bloqueo? Podrá volver a crear su cuenta desde ya (y se borra la copia de sus datos).')) return;
+  try { await remove(ref(db, `deleted_accounts/${k}`)); A.log('account:unblock', 'Quitó el bloqueo de una cuenta borrada'); pintarBorradas(); }
+  catch (err) { A.errorGuardar(err, 'quitar el bloqueo'); }
+};
+
 window.adminProtegerTodo = async () => {
   const lista = sinProteger();
   if (!lista.length) return toast('No hay nada pendiente.', 'check');

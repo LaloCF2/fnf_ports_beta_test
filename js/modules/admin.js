@@ -52,6 +52,23 @@ const A = window.ADMIN = {
 };
 window.adminCopiar = (txt) => A.copy(txt);
 
+// Explica POR QUÉ Firebase no dejó guardar (antes salía siempre "¿Tienes la sesión de admin abierta?")
+A.errorGuardar = (err, que = 'guardar') => {
+  console.error(err);
+  const m = String((err && (err.code || err.message)) || err || '');
+  let txt;
+  if (/permission/i.test(m)) {
+    txt = `Firebase no dejó ${que} porque todavía tiene las reglas viejas.\n\nAbre la carpeta fnf_ports_beta_test, copia TODO el archivo database.rules.json y pégalo en Firebase → Realtime Database → pestaña "Reglas" → Publicar.\n\n(Ojo: el de la carpeta "FNF' Ports Prueba" es el viejo.)`;
+  } else if (!navigator.onLine || /network|offline|disconnect/i.test(m)) {
+    txt = `No se pudo ${que}: parece que no hay internet. Revisa tu conexión e intenta otra vez.`;
+  } else if (/auth|token|expired|credential/i.test(m)) {
+    txt = 'Tu sesión de Google expiró. Cierra sesión, vuelve a entrar e intenta otra vez.';
+  } else {
+    txt = `No se pudo ${que}. Detalle técnico: ${m.slice(0, 160)}`;
+  }
+  if (window.mostrarMensaje) window.mostrarMensaje(`No se pudo ${que}`, txt); else toast(txt, 'alert');
+};
+
 // ---- Datos que solo carga el admin ----
 A.loadUsers = async (force) => {
   if (A.cache.users && !force) return A.cache.users;
@@ -181,6 +198,7 @@ A.TAB.resumen = {
       <p>Vista general de tu página. Toca una tarjeta para ir a su sección.</p>
       ${A.btn('refresh', 'Actualizar', 'adminRecargarTodo()', 'btn-soft')}
     </div>
+    <div id="adm-alertas"></div>
     <div id="adm-stats" class="stat-grid"></div>
     <div class="adm-two">
       <div class="card glass"><h3>${fi('settings', 20)} Estado del sitio</h3><div id="adm-status" class="status-list"></div></div>
@@ -226,6 +244,15 @@ A.TAB.resumen = {
       A.statTile('ban', 'Baneados', baneados, 'ahora mismo', "adminVerUsuarios('baneados')"),
       A.statTile('box', 'Contenido', contenido, 'mods, bases y scripts', "renderAdminTab('contenido')")
     ].join('');
+
+    // Avisos urgentes: gente que pidió borrar su cuenta
+    const pideBorrar = Object.values(A.cache.tickets || {}).filter(tk => tk && tk.type === 'cuenta');
+    document.getElementById('adm-alertas').innerHTML = pideBorrar.length ? `
+      <div class="card glass adm-alerta">
+        <span>🗑️</span>
+        <div class="grow"><b>${pideBorrar.length} persona(s) pidieron borrar su cuenta</b><small>${esc(pideBorrar.map(tk => tk.user || '¿?').slice(0, 4).join(', '))}${pideBorrar.length > 4 ? '…' : ''}</small></div>
+        ${A.btn('trash', 'Ver y eliminar', "ADMIN.ui.repFilter = 'cuenta'; renderAdminTab('reportes')", 'btn-danger')}
+      </div>` : '';
 
     // Estado del sitio
     const cfg = L.config || {};
@@ -359,6 +386,8 @@ function card(x) {
     </div>` : '';
 
   const actions = [];
+  // Pidió borrar su cuenta: el botón de eliminar va primero y bien visible
+  if (x.kind === 'cuenta' && uid && uid !== window.MI_UID_ADMIN) actions.push(A.btn('trash', 'Eliminar su cuenta', `adminBorrarCuenta('${esc(uid)}', '${jsName}')`, 'btn-danger'));
   if (uid) actions.push(A.btn('mail', 'Responder', `adminResponder('${esc(uid)}', '${jsName}', '${x.kind === 'broken' ? '' : esc(x.key)}')`, 'btn-soft'));
   if (x.modId) actions.push(A.btn('eye', 'Ver', `openItemById('${esc(x.modId)}')`));
   if (x.modId && isBroken) actions.push(A.btn('check', 'Reparar link', `fixBrokenLink('${esc(x.modId)}', true)`));
@@ -366,7 +395,6 @@ function card(x) {
   if (uid) actions.push(A.btn('user', 'Ver usuario', `adminVerUsuario('${esc(uid)}')`));
   if (x.text) actions.push(A.btn('copy', 'Copiar', `adminCopiar(${esc(JSON.stringify(String(x.text)))})`));
   if (uid && uid !== window.MI_UID_ADMIN) actions.push(A.btn('ban', 'Banear', `openBanPanel('${esc(uid)}', '${jsName}')`));
-  if (x.kind === 'cuenta' && uid) actions.push(A.btn('trash', 'Borrar cuenta', `adminBorrarCuenta('${esc(uid)}', '${jsName}')`, 'btn-danger'));
   if (x.kind !== 'broken') actions.push(A.btn('check', 'Resuelto', `adminResolverTicket('${esc(x.key)}')`, 'btn'));
 
   return `

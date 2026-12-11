@@ -16,7 +16,7 @@ const guardar = async (upd, okMsg) => {
     return true;
   } catch (err) {
     console.error('Inicio:', err);
-    toast('No se pudo guardar. ¿Tienes la sesión de admin abierta?', 'alert');
+    A.errorGuardar(err);
     return false;
   }
 };

@@ -1,7 +1,7 @@
 // Todo lo que NO necesita Firebase: ajustes, partículas, compartir, galerías, RAM del celular, PWA.
 (() => {
 const { store, t, esc, vibrate, openPopup, closePopup, toast } = FNF;
-const APP_VERSION = window.APP_VERSION || 'v7.4.0';
+const APP_VERSION = window.APP_VERSION || 'v7.4.1';
 const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
 
 setText('footer-version', APP_VERSION);

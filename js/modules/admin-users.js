@@ -270,19 +270,31 @@ window.adminDesbanear = async (uid) => {
 
 // ==========================================
 // BORRAR UNA CUENTA COMPLETA
+// 1) Se guarda una copia de lo que se borra (el usuario la descarga al despedirse)
+// 2) Se borra todo de la base de datos
+// 3) Su correo queda bloqueado 6 meses (las reglas no lo dejan crear perfil, comentar, votar ni reportar)
+// 4) Al entrar, al usuario le sale "Tu cuenta se borró", su archivo, un adiós y se cierra su sesión
+// 5) A ti te queda el UID para quitarlo de Firebase → Authentication
 // ==========================================
+const SEIS_MESES = 183 * 86400000;
+// La llave de su correo en Firebase (los puntos no se permiten en las llaves: se cambian por comas; las reglas hacen lo mismo)
+const llaveCorreo = (c) => String(c || '').trim().toLowerCase().replace(/\./g, ',');
+FNF.llaveCorreo = llaveCorreo;
+
 window.adminBorrarCuenta = async (uid, name) => {
   if (!uid || uid === window.MI_UID_ADMIN) return;
-  const ok = prompt(`Se borrará TODO de "${name}": perfil, comentarios, likes, calificaciones, votos, pedidos y mensajes.\n\nNo se puede deshacer. Para confirmar escribe: BORRAR`);
+  const ok = prompt(`Se borrará TODO de "${name}": perfil, comentarios, likes, calificaciones, votos, pedidos y mensajes.\n\nSu correo quedará bloqueado 6 meses y, cuando vuelva a entrar, le saldrá un mensaje de despedida con un archivo de lo que se borró.\n\nNo se puede deshacer. Para confirmar escribe: BORRAR`);
   if (ok !== 'BORRAR') return toast('Cancelado.', 'info');
   toast('Borrando cuenta…', 'trash');
   try {
-    const [comments, likesReg, requests, tickets, brokenReports] = await Promise.all([
+    const [perfil, comments, likesReg, requests, tickets, brokenReports, mensaje] = await Promise.all([
+      get(ref(db, `usuarios/${uid}`)).then(s => s.val() || (A.cache.users || {})[uid] || {}),
       get(ref(db, 'mod_comments')).then(s => s.val() || {}),
       get(ref(db, 'likes_registry')).then(s => s.val() || {}),
       get(ref(db, 'mod_requests')).then(s => s.val() || {}),
       Promise.resolve(A.cache.tickets || {}),
-      get(ref(db, 'broken_reports')).then(s => s.val() || {}).catch(() => ({}))
+      get(ref(db, 'broken_reports')).then(s => s.val() || {}).catch(() => ({})),
+      get(ref(db, `user_notifications/${uid}`)).then(s => s.val()).catch(() => null)
     ]);
     const L = live();
     const upd = {
@@ -290,11 +302,17 @@ window.adminBorrarCuenta = async (uid, name) => {
       [`ticket_cooldown/${uid}`]: null, [`comment_cooldown/${uid}`]: null, [`verified_users/${uid}`]: null,
       [`dl_last/${uid}`]: null
     };
+    // Lo que se borra, para el archivo del usuario
+    const copia = { comentarios: [], likes_dados: [], calificaciones: {}, pedidos: [], pedidos_votados: [], mensajes_a_soporte: [] };
     Object.entries(brokenReports).forEach(([item, users]) => { if (users && users[uid]) upd[`broken_reports/${item}/${uid}`] = null; });
     let nC = 0, nL = 0, nR = 0, nV = 0;
     Object.entries(comments).forEach(([modId, cs]) => Object.entries(cs || {}).forEach(([cid, c]) => {
       if (!c) return;
-      if (c.ownerKey === uid) { upd[`mod_comments/${modId}/${cid}`] = null; nC++; return; }
+      if (c.ownerKey === uid) {
+        upd[`mod_comments/${modId}/${cid}`] = null; nC++;
+        copia.comentarios.push({ en: A.allTitle(modId), texto: c.text, fecha: c.date || '', likes: c.likes || 0 });
+        return;
+      }
       if (c.userLikes && c.userLikes[uid]) {
         upd[`mod_comments/${modId}/${cid}/userLikes/${uid}`] = null;
         upd[`mod_comments/${modId}/${cid}/likes`] = Math.max(0, (Number(c.likes) || 1) - 1);
@@ -304,29 +322,74 @@ window.adminBorrarCuenta = async (uid, name) => {
       if (users && users[uid]) {
         upd[`likes_registry/${item}/${uid}`] = null;
         upd[`likes/${item}`] = Math.max(0, (Number((L.likes || {})[item]) || 1) - 1);
+        copia.likes_dados.push(A.allTitle(item));
         nL++;
       }
     });
-    Object.entries(L.ratings || {}).forEach(([item, r]) => { if (r && r[uid]) { upd[`ratings/${item}/${uid}`] = null; nR++; } });
+    Object.entries(L.ratings || {}).forEach(([item, r]) => {
+      if (r && r[uid]) { upd[`ratings/${item}/${uid}`] = null; copia.calificaciones[A.allTitle(item)] = r[uid]; nR++; }
+    });
     Object.entries(requests).forEach(([rid, r]) => {
       if (!r) return;
-      if (r.ownerKey === uid) { upd[`mod_requests/${rid}`] = null; return; }
+      if (r.ownerKey === uid) { upd[`mod_requests/${rid}`] = null; copia.pedidos.push({ mod: r.modName, link: r.link || '', estado: r.status }); return; }
       if (r.voters && r.voters[uid]) {
         upd[`mod_requests/${rid}/voters/${uid}`] = null;
         upd[`mod_requests/${rid}/votes`] = Math.max(0, (Number(r.votes) || 1) - 1);
+        copia.pedidos_votados.push(r.modName);
         nV++;
       }
     });
-    Object.entries(tickets).forEach(([k, tk]) => { if (tk && tk.uid === uid) upd[`support_tickets/${k}`] = null; });
+    Object.entries(tickets).forEach(([k, tk]) => {
+      if (tk && tk.uid === uid) { upd[`support_tickets/${k}`] = null; copia.mensajes_a_soporte.push({ tipo: tk.type, texto: tk.text, fecha: tk.timestamp ? new Date(tk.timestamp).toISOString() : '' }); }
+    });
+
+    // Copia + bloqueo de 6 meses (por correo: aunque borres su cuenta de Authentication, no puede volver a registrarse)
+    const correo = perfil.correo || '';
+    const ahora = Date.now();
+    if (correo) {
+      let datos = JSON.stringify({
+        borrado: new Date(ahora).toISOString(),
+        perfil: { nombre: perfil.nombre || name, foto: perfil.foto || '', correo, registrado: perfil.fechaRegistro || '', favoritos: perfil.favoritos || {} },
+        ...copia,
+        ultimo_mensaje_del_admin: mensaje
+      }, null, 2);
+      if (datos.length > 300000) datos = datos.slice(0, 300000) + '\n…(recortado: era demasiado largo)';
+      upd[`deleted_accounts/${llaveCorreo(correo)}`] = { uid, nombre: String(perfil.nombre || name).slice(0, 40), at: ahora, until: ahora + SEIS_MESES, data: datos };
+    }
     await update(ref(db), upd);
-    A.log('account:delete', `Borró la cuenta de ${name}: ${nC} comentarios, ${nL} likes, ${nR} calificaciones y ${nV} votos`, uid);
+    A.log('account:delete', `Borró la cuenta de ${name} (UID ${uid}): ${nC} comentarios, ${nL} likes, ${nR} calificaciones y ${nV} votos`, uid);
     delete (A.cache.users || {})[uid];
     A.cache.comments = (A.cache.comments || []).filter(c => c.ownerKey !== uid);
-    window.mostrarMensaje('Cuenta borrada', `Se borraron los datos de ${name} (${nC} comentarios, ${nL} likes, ${nR} calificaciones y ${nV} votos).\n\nSu inicio de sesión de Google sigue registrado en Firebase → Authentication. Si quieres quitarlo también, búscalo ahí por su UID y elimínalo.`);
+    A.uidBorrado(uid, name, nC, nL, nR, nV, !!correo);
     if (A.TAB[A.tab]) window.renderAdminTab(A.tab);
   } catch (err) {
-    console.error(err);
-    toast('No se pudo borrar. ¿Publicaste las reglas nuevas de Firebase?', 'alert');
+    A.errorGuardar(err, 'borrar la cuenta');
   }
+};
+
+// Ventana con el UID del usuario borrado (para quitarlo tú mismo de Firebase → Authentication)
+A.uidBorrado = (uid, name, nC = 0, nL = 0, nR = 0, nV = 0, bloqueado = true) => {
+  let pop = document.getElementById('uid-borrado-popup');
+  if (!pop) {
+    document.body.insertAdjacentHTML('beforeend', `<div id="uid-borrado-popup" class="popup"><div class="popup-content popup-center">
+      <button class="popup-close" onclick="closePopup('uid-borrado-popup')" aria-label="Cerrar">${FNF.icon('x', 'icon icon-sm')}</button>
+      <div id="uid-borrado-body"></div></div></div>`);
+    pop = document.getElementById('uid-borrado-popup');
+  }
+  document.getElementById('uid-borrado-body').innerHTML = `
+    <span class="tile-icon" style="width:60px;height:60px;margin:6px auto 12px;background:var(--ok);color:#fff">${fi('check', 30)}</span>
+    <h2 class="popup-title">Cuenta borrada</h2>
+    <p class="popup-sub">Se borraron los datos de <b>${esc(name)}</b>${nC + nL + nR + nV ? ` (${nC} comentarios, ${nL} likes, ${nR} calificaciones y ${nV} votos)` : ''}.
+      ${bloqueado ? 'Su correo queda bloqueado 6 meses y, cuando entre, verá su despedida con su archivo.' : '<b>Ojo:</b> no tenía correo guardado, así que no se pudo bloquear por 6 meses.'}</p>
+    <label class="label">UID del usuario</label>
+    <div class="uid-box"><code>${esc(uid)}</code>${A.btn('copy', 'Copiar', `adminCopiar('${esc(uid)}')`, 'btn')}</div>
+    <ol class="uid-pasos">
+      <li>Abre <b>console.firebase.google.com</b> → tu proyecto → <b>Authentication</b> → <b>Users</b>.</li>
+      <li>Pega el UID en el buscador.</li>
+      <li>Toca los <b>⋮</b> de su fila → <b>Delete account</b>.</li>
+    </ol>
+    <p class="note"><b>NOTA:</b> espera unos días antes de borrarlo de Authentication, así alcanza a ver su despedida y descargar su archivo (aunque lo borres, el bloqueo de 6 meses sigue por su correo). También lo encuentras en Herramientas → Seguridad → Cuentas borradas.</p>
+    <button class="btn btn-block" onclick="closePopup('uid-borrado-popup')">Listo</button>`;
+  openPopup('uid-borrado-popup');
 };
 }).catch(err => console.error(err));

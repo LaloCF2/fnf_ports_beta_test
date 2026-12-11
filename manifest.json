@@ -1,7 +1,7 @@
 {
   "name": "FNF' Ports Mobile",
   "short_name": "FNF' Ports",
-  "version": "7.4.0",
+  "version": "7.4.1",
   "description": "Los mejores ports de Friday Night Funkin para móvil.",
   "start_url": "index.html",
   "display": "standalone",

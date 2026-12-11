@@ -66,7 +66,10 @@ FNF.elegirYSubir = async (multiple) => {
   FNF.toast(files.length > 1 ? `Subiendo ${files.length} imágenes…` : 'Subiendo imagen…', 'upload');
   const urls = [];
   for (const f of files) {
-    try { urls.push(await FNF.subirImagen(f)); } catch (err) { FNF.toast(`${f.name}: ${err.message}`, 'alert'); }
+    try { urls.push(await FNF.subirImagen(f)); } catch (err) {
+      if (window.mostrarMensaje) window.mostrarMensaje('No se pudo subir la imagen', `${f.name}\n\n${err.message}`); else FNF.toast(err.message, 'alert');
+      break; // si falló una (ej. Worker viejo), las demás fallarían igual
+    }
   }
   if (urls.length) FNF.toast(urls.length > 1 ? `${urls.length} imágenes subidas.` : 'Imagen subida.', 'check');
   return urls;

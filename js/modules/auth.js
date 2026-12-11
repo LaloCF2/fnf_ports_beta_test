@@ -21,6 +21,20 @@ onAuthStateChanged(auth, async (user) => {
   // El modo admin depende SOLO de la sesión real de Google (las reglas de Firebase lo respaldan)
   window.setAdminMode(!!user && user.uid === window.MI_UID_ADMIN);
 
+  // ¿Esta cuenta fue borrada por el admin? (se revisa por correo, así funciona aunque la cuenta de Google se vuelva a crear)
+  if (user && user.uid !== window.MI_UID_ADMIN && user.email) {
+    const llave = String(user.email).trim().toLowerCase().replace(/\./g, ',');
+    let borrada = null;
+    try { borrada = (await get(ref(db, 'deleted_accounts/' + llave))).val(); } catch (e) { /* reglas viejas o sin internet */ }
+    if (borrada && Number(borrada.until) > Date.now()) {
+      if (overlayAuth) overlayAuth.style.display = 'none';
+      despedida(user, llave, borrada);
+      return;
+    }
+    // Ya pasaron los 6 meses: se quita el bloqueo y puede volver como nuevo
+    if (borrada) remove(ref(db, 'deleted_accounts/' + llave)).catch(() => { });
+  }
+
   if (user) {
     usuarioActualFirebase = user;
     window.usuarioActualFirebase = user;
@@ -69,9 +83,74 @@ onAuthStateChanged(auth, async (user) => {
   if (window.renderHome) window.renderHome();
 });
 
+// ---- Despedida de una cuenta borrada ----
+// "Tu cuenta se borró" + archivo con lo que se borró + adiós. Al cerrar se termina la sesión.
+// Durante 6 meses, cada vez que intente entrar verá cuándo podrá volver (las reglas tampoco lo dejan crear perfil).
+function despedida(user, llave, b) {
+  const yaLaVio = !!b.visto;
+  const hasta = FNF.fmtDateTime(b.until).split(' · ')[0];
+  let pop = document.getElementById('bye-popup');
+  if (!pop) {
+    document.body.insertAdjacentHTML('beforeend', `<div id="bye-popup" class="popup"><div class="popup-content popup-center bye-sheet">
+      <button class="popup-close" aria-label="${t('Cerrar', 'Close')}">${icon('x', 'icon icon-sm')}</button>
+      <div id="bye-body"></div></div></div>`);
+    pop = document.getElementById('bye-popup');
+  }
+  const nombre = esc(b.nombre || user.displayName || '');
+  document.getElementById('bye-body').innerHTML = yaLaVio ? `
+      <div class="bye-emoji">🔒</div>
+      <h2 class="popup-title">${t('Esta cuenta fue borrada', 'This account was deleted')}</h2>
+      <p class="popup-sub">${t(`Podrás volver a crear tu cuenta a partir del <b>${hasta}</b>. Mientras, puedes seguir viendo la página sin iniciar sesión.`, `You can create your account again from <b>${hasta}</b>. Meanwhile, you can keep browsing without signing in.`)}</p>
+      ${b.data ? `<button class="btn btn-soft btn-block" data-bye="descargar">${icon('download', 'icon icon-sm')} ${t('Descargar lo que se borró', 'Download what was deleted')}</button>` : ''}
+      <button class="btn btn-block" data-bye="salir" style="margin-top:8px">${t('Entendido', 'Got it')}</button>` : `
+      <div class="bye-emoji">👋</div>
+      <h2 class="popup-title">${t('Tu cuenta se borró con éxito', 'Your account was deleted')}</h2>
+      <p class="popup-sub">${t(`${nombre ? nombre + ', b' : 'B'}orramos tu perfil, tus comentarios, likes, calificaciones, votos y pedidos, como lo pediste.`, `${nombre ? nombre + ', w' : 'W'}e deleted your profile, comments, likes, ratings, votes and requests, as you asked.`)}</p>
+      ${b.data ? `<div class="bye-card">
+        <b>${t('Esto fue lo que se borró mientras estuviste aquí', 'This is what was deleted while you were here')}</b>
+        <button class="btn btn-block" data-bye="descargar">${icon('download', 'icon icon-sm')} ${t('Descargar mi archivo', 'Download my file')}</button>
+      </div>` : ''}
+      <p class="bye-gracias">${t('¡Gracias por haber sido parte de FNF\' Ports! 💜<br>Hasta pronto.', 'Thanks for being part of FNF\' Ports! 💜<br>See you soon.')}</p>
+      <p class="auth-legal">${t(`Podrás volver a crear una cuenta a partir del ${hasta}.`, `You can create a new account from ${hasta}.`)}</p>
+      <button class="btn btn-ghost btn-block" data-bye="salir">${t('Adiós, ¡hasta pronto!', 'Goodbye, see you soon!')}</button>`;
+
+  let cerrando = false;
+  const salir = async () => {
+    if (cerrando) return;
+    cerrando = true;
+    // Se anota que ya vio su despedida (la próxima vez solo verá cuándo puede volver) y se cierra su sesión
+    if (!yaLaVio) await set(ref(db, `deleted_accounts/${llave}/visto`), true).catch(() => { });
+    closePopup('bye-popup');
+    ['fnf_user_profile', 'fnf_favorites', 'my_liked_items', 'fnf_guest_dl'].forEach(k => store.remove(k));
+    store.set('fnf_guest_mode', 'true');
+    await signOut(auth).catch(() => { });
+    location.reload();
+  };
+  pop.onclick = (e) => {
+    const a = e.target.closest('[data-bye], .popup-close');
+    if (!a && e.target !== pop) return;
+    if (a && a.dataset.bye === 'descargar') {
+      const blob = new Blob([b.data], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `lo-que-se-borro-fnf-ports-${FNF.dayKey()}.json`;
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 1000);
+      vibrate(15);
+      return;
+    }
+    e.stopPropagation();
+    salir();
+  };
+  openPopup('bye-popup');
+}
+
+FNF._despedida = despedida; // (solo muestra la ventana: sirve para probarla)
+
 // ---- Aceptar la Política de privacidad antes de entrar ----
 // (se guarda la versión de la política: si un día la cambias, sube PRIVACIDAD_VERSION y se vuelve a pedir)
-const PRIVACIDAD_VERSION = '2026-12';
+const PRIVACIDAD_VERSION = '2026-12b';
 const aceptoPrivacidad = () => store.get('fnf_privacy_ok') === PRIVACIDAD_VERSION;
 const casilla = document.getElementById('privacyAccept');
 const pintarCasilla = () => {

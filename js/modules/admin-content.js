@@ -25,13 +25,17 @@ const esProtegido = (d) => !!(d.draft || d.hidden || Number(d.publishAt) > Date.
 A.esProtegido = esProtegido;
 
 // data debe traer downloads, draft, hidden y publishAt (lo demás es opcional)
+// Devuelve { protegido, sinReglas }. Si Firebase todavía tiene las reglas viejas (sin bóveda), guarda igual
+// como antes (links públicos) y avisa, en vez de fallar todo el guardado.
 A.guardarItem = async (kind, id, data) => {
   const path = FNF.KINDS[kind].path;
   const upd = {};
   data = { ...data };
-  if (esProtegido(data)) {
-    let key = null;
-    try { key = Object.keys((await get(ref(db, `vault/${id}`))).val() || {})[0] || null; } catch (e) { /* sin bóveda todavía */ }
+  let key = null, hayBoveda = true;
+  try { key = Object.keys((await get(ref(db, `vault/${id}`))).val() || {})[0] || null; }
+  catch (e) { hayBoveda = false; } // reglas viejas: no hay permiso para leer "vault"
+  const protegido = esProtegido(data) && hayBoveda;
+  if (protegido) {
     if (!key) key = nuevaLlave();
     const caja = { downloads: data.downloads || [] };
     if (data.draft) caja.draft = true;
@@ -41,13 +45,16 @@ A.guardarItem = async (kind, id, data) => {
     data.locked = true;
     data.vk = data.hidden ? null : key; // la llave de los secretos solo va en el enlace de desbloqueo
   } else {
-    upd[`vault/${id}`] = null;
+    if (key) upd[`vault/${id}`] = null; // ya no es secreto/borrador/programado: sus links vuelven a ser normales
     data.locked = null;
     data.vk = null;
   }
   Object.entries(data).forEach(([k, v]) => { upd[`${path}/${id}/${k}`] = v === undefined ? null : v; });
   await update(ref(db), upd);
   if (FNF.olvidarBoveda) FNF.olvidarBoveda(id);
+  const sinReglas = esProtegido(data) && !hayBoveda;
+  if (sinReglas) setTimeout(() => toast('Guardado, pero OJO: los links de este secreto/borrador/programado quedaron públicos porque falta publicar las reglas nuevas de Firebase.', 'alert'), 900);
+  return { protegido, sinReglas };
 };
 
 // Los links de un elemento, estén donde estén (públicos o en la bóveda)
@@ -227,7 +234,7 @@ window.adminCampoItem = async (id, campo) => {
     A.log('content:save', `${nuevo ? 'Activó' : 'Quitó'} "${campo === 'draft' ? 'borrador' : campo === 'hidden' ? 'secreto' : campo}" en "${A.allTitle(id)}"`, id);
     setTimeout(() => { if (window.refreshDetailAdmin) window.refreshDetailAdmin(); }, 300);
   } catch (err) {
-    toast('No se pudo guardar. ¿Tienes la sesión de admin abierta?', 'alert');
+    A.errorGuardar(err);
   }
 };
 
@@ -623,7 +630,7 @@ window.guardarMod = async (comoBorrador) => {
         : editingId ? 'Cambios guardados.' : '¡Publicado! Ya aparece en la lista.', 'check');
   } catch (err) {
     console.error(err);
-    toast('No se pudo guardar. ¿Tienes la sesión de admin abierta?', 'alert');
+    A.errorGuardar(err);
   } finally {
     btn.disabled = false;
   }
@@ -640,6 +647,10 @@ A.llamarWorker = async (body) => {
   if (!token) throw new Error('Tu sesión expiró. Vuelve a entrar con Google.');
   const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...body, token }) });
   const data = await res.json().catch(() => ({}));
+  // El Worker viejo (versión 5) no conoce GameBanana ni las imágenes: contesta "Falta el texto del mensaje"
+  if (/falta el texto/i.test(data.error || '') && !body.text) {
+    throw new Error('Tu Worker de Cloudflare es la versión vieja (5) y todavía no sabe hacer esto. Abre Cloudflare → tu Worker → Edit code, pega TODO el archivo nuevo tools/telegram-worker.js y dale Deploy. Mientras, puedes pegar el link de la imagen a mano.');
+  }
   if (!res.ok || data.ok === false) throw new Error(data.error || `El Worker respondió ${res.status}. ¿Ya pegaste el nuevo tools/telegram-worker.js?`);
   return data;
 };
@@ -687,7 +698,7 @@ window.edDesdeGameBanana = async () => {
     avisarCambio();
     toast(`Listo: ${llenos.length} campo(s) y ${nuevas.length} imagen(es) de GameBanana. Lo que ya tenías escrito no se tocó.`, 'sparkle');
   } catch (err) {
-    toast('GameBanana: ' + err.message, 'alert');
+    if (window.mostrarMensaje) window.mostrarMensaje('No se pudo traer de GameBanana', err.message); else toast(err.message, 'alert');
   } finally {
     btn.disabled = false;
   }

@@ -2125,3 +2125,19 @@ body.low-end-mode .dt-tab { transition: opacity .2s; }
    ========================================================= */
 .item-card { content-visibility: auto; contain-intrinsic-size: auto 360px; }
 .rep-card { content-visibility: auto; contain-intrinsic-size: auto 180px; }
+
+/* Mensajes largos del panel (con saltos de línea) */
+#msg-text { white-space: pre-line; }
+
+/* v7.4.1 — Despedida de cuenta borrada, UID para el admin y avisos del Resumen */
+.bye-sheet { text-align: center; }
+.bye-emoji { font-size: 52px; line-height: 1; margin: 6px 0 10px; animation: hb-latido 1.8s ease-in-out 2; }
+.bye-card { display: grid; gap: 10px; margin: 16px 0 10px; padding: 14px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 9%, transparent); border: 1px solid var(--line); font-size: 13.5px; }
+.bye-gracias { margin: 14px 0 4px; font-size: 15px; font-weight: 600; color: var(--text); }
+.uid-box { display: flex; align-items: center; gap: 8px; margin: 6px 0 4px; padding: 8px 10px; border-radius: 12px; background: var(--glass); border: 1px dashed var(--line); text-align: left; }
+.uid-box code { flex: 1; min-width: 0; font-size: 12.5px; overflow-wrap: anywhere; user-select: all; }
+.uid-pasos { text-align: left; margin: 12px 0; padding-left: 20px; font-size: 13px; color: var(--text-2); display: grid; gap: 6px; }
+.adm-alerta { display: flex; align-items: center; gap: 12px; border: 1.5px solid var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--glass)); }
+.adm-alerta > span { font-size: 26px; }
+.adm-alerta b { display: block; }
+.adm-alerta small { color: var(--muted); }

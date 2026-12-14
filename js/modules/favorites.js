@@ -39,7 +39,7 @@ window.abrirFavoritos = () => {
   const keys = Object.keys(favs).sort((a, b) => (favs[b].timestamp || 0) - (favs[a].timestamp || 0));
 
   container.innerHTML = keys.length ? keys.map((id, i) => `
-    <div class="list-item" role="button" style="animation-delay:${i * 40}ms" onclick="closePopup('favorites-popup'); openFavorite('${esc(id)}')">
+    <div class="list-item" role="button" style="animation-delay:${i * 40}ms" onclick="closePopup('favorites-popup'); openFavorite(${FNF.jsArg(id)})">
       <img src="${esc(favs[id].img)}" alt="" loading="lazy">
       <div class="grow"><h4>${esc(favs[id].title)}</h4>${(window.liveLeds || {})[id] ? `<p class="upd-tag">🟢 ${t('Actualizado', 'Updated')}</p>` : ''}</div>
       ${icon('right', 'icon icon-sm')}

@@ -3,6 +3,7 @@
 
 <head>
   <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'">
   <!-- Sin zoom: ni al escribir (iPhone), ni pellizcando, ni con doble toque (Android, iOS y la app instalada) -->
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>FNF' Ports Mobile</title>
@@ -305,7 +306,7 @@
     </main>
 
     <footer>
-      <div>© <span id="year"></span> LaloCF · <span id="footer-version">v7.4.1</span></div>
+      <div>© <span id="year"></span> LaloCF · <span id="footer-version">v7.4.2</span></div>
       <nav class="footer-links" aria-label="Legal">
         <a href="privacidad.html" data-es="Política de privacidad" data-en="Privacy Policy">Política de privacidad</a>
         <a href="terminos.html" data-es="Términos de uso" data-en="Terms of Use">Términos de uso</a>
@@ -573,7 +574,7 @@
       </div>
 
       <button class="btn btn-ghost btn-block" onclick="resetSettings()"><i data-fi="refresh" data-size="18"></i> <span data-es="Restablecer por defecto" data-en="Reset to default">Restablecer por defecto</span></button>
-      <p class="auth-legal" style="text-align:center">FNF' Ports Mobile · <span class="app-version">v7.4.1</span></p>
+      <p class="auth-legal" style="text-align:center">FNF' Ports Mobile · <span class="app-version">v7.4.2</span></p>
     </div>
   </div>
 
@@ -608,9 +609,11 @@
   <div id="update-popup" class="popup">
     <div class="popup-content popup-center">
       <span class="tile-icon" style="width:64px;height:64px;margin:6px auto 12px;background:var(--accent-grad);color:#fff;border-radius:20px"><svg class="icon icon-lg"><use href="#i-sparkle"/></svg></span>
-      <h2 class="popup-title" id="update-title">Versión 7.4.1</h2>
+      <h2 class="popup-title" id="update-title">Versión 7.4.2</h2>
       <p class="popup-sub" data-es="Novedades de esta versión:" data-en="What's new:">Novedades de esta versión:</p>
       <ul class="feature-list" style="text-align:left;margin-bottom:20px">
+        <li><span class="fi"><svg class="icon icon-sm"><use href="#i-shield"/></svg></span>
+          <span data-es="<b>Arreglos de seguridad:</b> se cerraron fallos que permitían meter código desde la consola. Tu cuenta está más protegida." data-en="<b>Security fixes:</b> closed holes that let people inject code from the console. Your account is safer."><b>Arreglos de seguridad:</b> se cerraron fallos que permitían meter código desde la consola. Tu cuenta está más protegida.</span></li>
         <li><span class="fi"><svg class="icon icon-sm"><use href="#i-download"/></svg></span>
           <span data-es="<b>Sin sesión:</b> ya puedes ver los mods y hacer 1 descarga de prueba." data-en="<b>No account:</b> browse mods and make 1 trial download."><b>Sin sesión:</b> ya puedes ver los mods y hacer 1 descarga de prueba.</span></li>
         <li><span class="fi"><svg class="icon icon-sm"><use href="#i-sparkle"/></svg></span>

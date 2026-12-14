@@ -194,7 +194,7 @@ A.TAB.herramientas = {
     document.getElementById('log-list').innerHTML = shown.map(l => `
       <div class="list-item mini">${fi(A.logIcon(l.action), 24)}
         <div class="grow"><h4>${esc(l.detail || l.action)}</h4><p>${fmtDateTime(l.ts)} · ${timeAgo(l.ts)}</p></div>
-        ${l.target && (A.userOf(l.target) || FNF.itemOf(l.target)) ? A.btn('eye', 'Ver', A.userOf(l.target) ? `adminVerUsuario('${esc(l.target)}')` : `openItemById('${esc(l.target)}')`) : ''}
+        ${l.target && (A.userOf(l.target) || FNF.itemOf(l.target)) ? A.btn('eye', 'Ver', A.userOf(l.target) ? `adminVerUsuario(${FNF.jsArg(l.target)})` : `openItemById(${FNF.jsArg(l.target)})`) : ''}
       </div>`).join('') || `<div class="empty-state">${fi('history', 48)}<p>Nada por aquí todavía.</p></div>`;
   }
 };
@@ -276,7 +276,7 @@ async function pintarBorradas() {
         <b>${esc(x.nombre || 'Usuario')}</b>
         <small>Borrada ${x.at ? fmtDateTime(x.at).split(' · ')[0] : ''} · ${dias ? `bloqueada ${dias} día(s) más` : 'bloqueo terminado'} · ${x.visto ? 'ya vio su despedida' : 'todavía no entra a ver su despedida'}</small>
         <div class="uid-box"><code>${esc(x.uid || '')}</code></div></div>
-      <div class="adm-actions">${A.btn('copy', 'Copiar UID', `adminCopiar('${esc(x.uid || '')}')`)}${A.btn('refresh', 'Quitar bloqueo', `adminQuitarBloqueo('${esc(k)}')`)}</div></div>`;
+      <div class="adm-actions">${A.btn('copy', 'Copiar UID', `adminCopiar(${FNF.jsArg(x.uid || '')})`)}${A.btn('refresh', 'Quitar bloqueo', `adminQuitarBloqueo(${FNF.jsArg(k)})`)}</div></div>`;
   }).join('') : `<p class="empty">No has borrado ninguna cuenta.</p>`;
 }
 window.adminQuitarBloqueo = async (k) => {
@@ -420,8 +420,8 @@ function pintarLinks() {
       <div class="grow"><h4>${esc(A.allTitle(x.id))}</h4><p>${esc(x.name)} · ${esc(x.motivo || '')}</p></div>
       <div class="adm-actions">
         ${A.btn('link', 'Abrir', `window.open(${esc(JSON.stringify(x.url))}, '_blank')`)}
-        ${A.btn('edit', 'Editar', `abrirEditorMod('${esc(x.id)}', '${x.kind}')`, 'btn-soft')}
-        ${x.estado === 'caido' && !(live().broken || {})[x.id] ? A.btn('ban', 'Bloquear descarga', `adminMarcarCaido('${esc(x.id)}')`) : ''}
+        ${A.btn('edit', 'Editar', `abrirEditorMod(${FNF.jsArg(x.id)}, '${x.kind}')`, 'btn-soft')}
+        ${x.estado === 'caido' && !(live().broken || {})[x.id] ? A.btn('ban', 'Bloquear descarga', `adminMarcarCaido(${FNF.jsArg(x.id)})`) : ''}
       </div>
     </div>`;
   box.innerHTML = `

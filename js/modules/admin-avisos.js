@@ -144,9 +144,9 @@ A.TAB.avisos = {
         <p>${esc(n.texto)}</p>
         <small>${esc(n.fecha)}${n.modId ? ' · ' + esc(A.allTitle(n.modId)) : ''}</small>
         <div class="row">
-          ${A.btn('edit', 'Editar', `adminEditarNotificacion('${esc(n.id)}')`, 'btn-soft')}
-          ${A.btn('copy', 'Repetir', `adminRepetirNotificacion('${esc(n.id)}')`)}
-          ${A.btn('trash', 'Borrar', `adminBorrarNotificacion('${esc(n.id)}')`, 'btn-danger')}
+          ${A.btn('edit', 'Editar', `adminEditarNotificacion(${FNF.jsArg(n.id)})`, 'btn-soft')}
+          ${A.btn('copy', 'Repetir', `adminRepetirNotificacion(${FNF.jsArg(n.id)})`)}
+          ${A.btn('trash', 'Borrar', `adminBorrarNotificacion(${FNF.jsArg(n.id)})`, 'btn-danger')}
         </div>
       </div>`;
     }).join('') : `<p class="empty">No hay notificaciones.</p>`;

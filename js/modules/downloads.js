@@ -199,7 +199,7 @@ function linksHTML(dls) {
   const { id, preview } = actual;
   return `<div class="dl-list">${dls.map(dl => {
     const srv = servidorDe(dl.link);
-    return `<a class="dl-link" href="${esc(safeLink(dl.link))}" target="_blank" rel="noopener"${preview ? '' : ` onclick="trackDownload('${id}')"`}>
+    return `<a class="dl-link" href="${esc(safeLink(dl.link))}" target="_blank" rel="noopener"${preview ? '' : ` onclick="trackDownload(${FNF.jsArg(id)})"`}>
       <span class="tile-icon">${icon('download', 'icon icon-sm')}</span><span class="dl-txt">${esc(dl.name)}${srv ? `<small>${esc(srv)}</small>` : ''}</span></a>`;
   }).join('')}</div>`;
 }
@@ -417,7 +417,7 @@ function panelHTML(tab) {
   }
   if (tab.k === 'descargas') {
     const dls = d.downloads || [];
-    const reporte = preview ? '' : `<button class="btn btn-ghost btn-block dt-report" onclick="abrirReporte('${id}')">${icon('alert', 'icon icon-sm')} ${t('Reportar un problema', 'Report a problem')}</button>`;
+    const reporte = preview ? '' : `<button class="btn btn-ghost btn-block dt-report" onclick="abrirReporte(${FNF.jsArg(id)})">${icon('alert', 'icon icon-sm')} ${t('Reportar un problema', 'Report a problem')}</button>`;
     // Descargas protegidas (secreto / programado): se leen aparte de la bóveda
     if (d.locked && !dls.length && !preview) {
       if (actual.boveda === 'cargando') return `<p class="dt-empty">${icon('lock', 'icon icon-sm')} ${t('Abriendo las descargas protegidas…', 'Opening protected downloads…')}</p>`;
@@ -494,7 +494,7 @@ function pieHTML() {
   const mia = grupos && grupos.find(g => g.key === miPlataforma());
   if (grupos && mia && mia.links.length === 1) {
     const dl = mia.links[0];
-    const directo = `<a class="btn dt-dl" href="${esc(safeLink(dl.link))}" target="_blank" rel="noopener"${preview ? '' : ` onclick="trackDownload('${id}')"`}>${icon('download', 'icon icon-sm')} ${texto} <small>· ${esc(mia.name)}</small></a>`;
+    const directo = `<a class="btn dt-dl" href="${esc(safeLink(dl.link))}" target="_blank" rel="noopener"${preview ? '' : ` onclick="trackDownload(${FNF.jsArg(id)})"`}>${icon('download', 'icon icon-sm')} ${texto} <small>· ${esc(mia.name)}</small></a>`;
     if (preview) return directo;
     return pieBotones(id, d, liked, fav, likes) + directo;
   }
@@ -504,15 +504,15 @@ function pieHTML() {
   const principal = !dls.length
     ? `<span class="btn dt-dl btn-disabled">${icon('download', 'icon icon-sm')} ${sinDescarga}</span>`
     : dls.length === 1
-      ? `<a class="btn dt-dl" href="${esc(safeLink(dls[0].link))}" target="_blank" rel="noopener"${preview ? '' : ` onclick="trackDownload('${id}')"`}>${icon('download', 'icon icon-sm')} ${texto}</a>`
+      ? `<a class="btn dt-dl" href="${esc(safeLink(dls[0].link))}" target="_blank" rel="noopener"${preview ? '' : ` onclick="trackDownload(${FNF.jsArg(id)})"`}>${icon('download', 'icon icon-sm')} ${texto}</a>`
       : `<button class="btn dt-dl" onclick="dtMenuDescargas()">${icon('download', 'icon icon-sm')} ${texto} <small>▾</small></button>`;
   if (preview) return principal;
   return pieBotones(id, d, liked, fav, likes) + principal;
 }
 const pieBotones = (id, d, liked, fav, likes) => `
-    <button class="dt-ib${liked ? ' active' : ''}" onclick="handleLike('${id}', this)" aria-label="Like">${icon('heart', 'icon')}<span>${FNF.compact(likes)}</span></button>
-    <button class="dt-ib${fav ? ' is-fav' : ''}" data-fav="${id}" onclick="toggleFavorite('${id}')" aria-label="${t('Guardar', 'Save')}">${icon('bookmark', 'icon')}</button>
-    <button class="dt-ib" onclick="abrirMenuCompartir('${id}', '${esc(String(d.title || '').replace(/['"\\]/g, ''))}')" aria-label="${t('Compartir', 'Share')}">${icon('share', 'icon')}</button>`;
+    <button class="dt-ib${liked ? ' active' : ''}" onclick="handleLike(${FNF.jsArg(id)}, this)" aria-label="Like">${icon('heart', 'icon')}<span>${FNF.compact(likes)}</span></button>
+    <button class="dt-ib${fav ? ' is-fav' : ''}" data-fav="${id}" onclick="toggleFavorite(${FNF.jsArg(id)})" aria-label="${t('Guardar', 'Save')}">${icon('bookmark', 'icon')}</button>
+    <button class="dt-ib" onclick="abrirMenuCompartir(${FNF.jsArg(id)}, ${FNF.jsArg(d.title || '')})" aria-label="${t('Compartir', 'Share')}">${icon('share', 'icon')}</button>`;
 
 // ==========================================
 // RUEDA 3D DE PESTAÑAS
@@ -661,7 +661,7 @@ window.dtGaleriaCapturas = (i) => { if (actual) window.abrirGaleria(capturasDe(a
 window.dtMenuDescargas = () => {
   const { id, d, preview } = actual;
   const menu = $('dt-dlmenu');
-  const opcion = (dl) => `<a class="dt-dlop" href="${esc(safeLink(dl.link))}" target="_blank" rel="noopener"${preview ? '' : ` onclick="trackDownload('${id}'); dtCerrarMenu()"`}>
+  const opcion = (dl) => `<a class="dt-dlop" href="${esc(safeLink(dl.link))}" target="_blank" rel="noopener"${preview ? '' : ` onclick="trackDownload(${FNF.jsArg(id)}); dtCerrarMenu()"`}>
       <span class="tile-icon">${icon('download', 'icon icon-sm')}</span><span class="grow"><b>${esc(dl.name)}</b><small>${esc(servidorDe(dl.link))}</small></span>${icon('right', 'icon icon-sm')}</a>`;
   // Con plataformas: agrupadas (la de este celular primero) y las que no tienen links muestran su mensaje
   const grupos = gruposDescarga(d);
@@ -756,32 +756,32 @@ window.refreshDetailAdmin = () => {
         <span>${fi('shield', 18)} Admin</span>
         <small>${fi('download', 13)} ${FNF.compact((L.downloads || {})[id])} · ${fi('bolt', 13)} ${FNF.compact((L.week || {})[id])} sem. · ${fi('like', 13)} ${FNF.compact((L.likes || {})[id])} · ★ ${r.n ? r.avg.toFixed(1) : '—'}</small>
       </summary>
-      <div class="dt-admin-id">ID: <code>${esc(id)}</code> ${btn('copy', 'Copiar ID', `FNF.copyText('${id}', 'ID copiado.')`)}</div>
+      <div class="dt-admin-id">ID: <code>${esc(id)}</code> ${btn('copy', 'Copiar ID', `FNF.copyText(${FNF.jsArg(id)}, 'ID copiado.')`)}</div>
       ${broken ? `<p class="detail-admin-alert">${fi('warning', 16)} Descarga bloqueada · reportado por ${esc(broken.reportedBy || '¿?')} ${broken.timestamp ? FNF.timeAgo(broken.timestamp) : ''}</p>` : ''}
       ${sec('Estado', `
-        ${btn('notes', d.draft ? 'Es borrador' : 'Publicado', `adminCampoItem('${id}', 'draft')`, d.draft)}
-        ${btn('lock', d.hidden ? 'Secreto' : 'Visible', `adminCampoItem('${id}', 'hidden')`, d.hidden)}
-        ${btn('pin', pinned ? 'Fijado' : 'Fijar', `toggleModPin('${id}')`, pinned)}
+        ${btn('notes', d.draft ? 'Es borrador' : 'Publicado', `adminCampoItem(${FNF.jsArg(id)}, 'draft')`, d.draft)}
+        ${btn('lock', d.hidden ? 'Secreto' : 'Visible', `adminCampoItem(${FNF.jsArg(id)}, 'hidden')`, d.hidden)}
+        ${btn('pin', pinned ? 'Fijado' : 'Fijar', `toggleModPin(${FNF.jsArg(id)})`, pinned)}
         ${btn('star', isNew ? 'Es NUEVO' : 'Marcar NUEVO', `toggleNewMod('card-${id}', true)`, isNew)}
-        ${btn('led', led ? 'Actualizado' : 'Marcar actualizado', `toggleGreenLed('${id}')`, led)}
-        ${type === 'script' ? btn('bolt', top ? 'Es TOP' : 'Marcar TOP', `toggleRecomendarScript('${id}')`, top) : ''}
-        ${broken ? btn('check', 'Reparar link', `fixBrokenLink('${id}', true)`, true, 'ok') : btn('ban', 'Bloquear descarga', `adminMarcarCaido('${id}')`)}`)}
+        ${btn('led', led ? 'Actualizado' : 'Marcar actualizado', `toggleGreenLed(${FNF.jsArg(id)})`, led)}
+        ${type === 'script' ? btn('bolt', top ? 'Es TOP' : 'Marcar TOP', `toggleRecomendarScript(${FNF.jsArg(id)})`, top) : ''}
+        ${broken ? btn('check', 'Reparar link', `fixBrokenLink(${FNF.jsArg(id)}, true)`, true, 'ok') : btn('ban', 'Bloquear descarga', `adminMarcarCaido(${FNF.jsArg(id)})`)}`)}
       ${sec('Editar', `
-        ${btn('edit', 'Editar todo', `closeDetail(); abrirEditorEn('${id}', '${type}')`)}
-        ${btn('list', 'Pestañas', `closeDetail(); abrirEditorEn('${id}', '${type}', 'ed-s-tabs')`)}
-        ${btn('image', 'Imágenes', `closeDetail(); abrirEditorEn('${id}', '${type}', 'ed-s-media')`)}
-        ${btn('download', 'Descargas', `closeDetail(); abrirEditorEn('${id}', '${type}', 'ed-s-dl')`)}
-        ${btn('clock', 'Programar', `closeDetail(); abrirEditorEn('${id}', '${type}', 'ed-s-pub')`)}
-        ${btn('copy', 'Duplicar', `closeDetail(); adminDuplicarItem('${id}')`)}`)}
+        ${btn('edit', 'Editar todo', `closeDetail(); abrirEditorEn(${FNF.jsArg(id)}, '${type}')`)}
+        ${btn('list', 'Pestañas', `closeDetail(); abrirEditorEn(${FNF.jsArg(id)}, '${type}', 'ed-s-tabs')`)}
+        ${btn('image', 'Imágenes', `closeDetail(); abrirEditorEn(${FNF.jsArg(id)}, '${type}', 'ed-s-media')`)}
+        ${btn('download', 'Descargas', `closeDetail(); abrirEditorEn(${FNF.jsArg(id)}, '${type}', 'ed-s-dl')`)}
+        ${btn('clock', 'Programar', `closeDetail(); abrirEditorEn(${FNF.jsArg(id)}, '${type}', 'ed-s-pub')`)}
+        ${btn('copy', 'Duplicar', `closeDetail(); adminDuplicarItem(${FNF.jsArg(id)})`)}`)}
       ${sec('Compartir y avisar', `
-        ${btn(d.hidden ? 'lock' : 'link', d.hidden ? 'Enlace secreto' : 'Copiar enlace', `adminCopiarEnlace('${id}')`)}
-        ${btn('bell', 'Avisar en campana', `adminNotificarItem('${id}')`)}
-        ${btn('chat', 'Comentarios', `closeDetail(); openModComments('${id}', '${jsTitle}')`)}
-        ${btn('code', 'Ver en el panel', `closeDetail(); adminVerContenido('${id}')`)}`)}
+        ${btn(d.hidden ? 'lock' : 'link', d.hidden ? 'Enlace secreto' : 'Copiar enlace', `adminCopiarEnlace(${FNF.jsArg(id)})`)}
+        ${btn('bell', 'Avisar en campana', `adminNotificarItem(${FNF.jsArg(id)})`)}
+        ${btn('chat', 'Comentarios', `closeDetail(); openModComments(${FNF.jsArg(id)}, '${jsTitle}')`)}
+        ${btn('code', 'Ver en el panel', `closeDetail(); adminVerContenido(${FNF.jsArg(id)})`)}`)}
       ${sec('Zona peligrosa', `
-        ${btn('hide', 'Ocultar', `adminOcultarItem('${id}', true)`, false, 'danger')}
-        ${enArchivo && A_customDe(type, id) ? btn('refresh', 'Volver al original', `closeDetail(); adminRestaurarItem('${id}')`, false, 'danger') : ''}
-        ${!enArchivo ? btn('trash', 'Borrar para siempre', `closeDetail(); adminBorrarItem('${id}')`, false, 'danger') : ''}`)}
+        ${btn('hide', 'Ocultar', `adminOcultarItem(${FNF.jsArg(id)}, true)`, false, 'danger')}
+        ${enArchivo && A_customDe(type, id) ? btn('refresh', 'Volver al original', `closeDetail(); adminRestaurarItem(${FNF.jsArg(id)})`, false, 'danger') : ''}
+        ${!enArchivo ? btn('trash', 'Borrar para siempre', `closeDetail(); adminBorrarItem(${FNF.jsArg(id)})`, false, 'danger') : ''}`)}
     </details>`;
   box.hidden = false;
 };

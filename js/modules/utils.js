@@ -21,6 +21,10 @@ const t = (es, en) => (window.currentLang === 'en' ? en : es);
 
 // Escapa texto de usuarios antes de meterlo en innerHTML
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// v7.4.2: para meter un texto como argumento dentro de onclick="...".
+// esc() solo NO basta ahí: el navegador convierte &#39; otra vez en ' antes de correr el código.
+// JSON.stringify lo vuelve un texto de JS válido y esc() lo protege dentro del atributo. Uso: onclick="abrir(${jsArg(id)})"
+const jsArg = (v) => esc(JSON.stringify(String(v ?? '')));
 
 // Iconos propios (js/modules/icons.js). Si el nombre no existe, se usa "info".
 const iconName = (name) => (!window.ICONOS || window.ICONOS.includes(name) ? name : 'info');
@@ -170,6 +174,6 @@ const copyText = (txt, okMsg) => {
 window.FNF = {
   store, getProfile, profileName, profilePhoto, t, esc, icon, vibrate, openPopup, closePopup, toast, stringToColor,
   weekKey, compact, timeAgo, minRam, compatOf, engineOf, isAdmin, fi, safeAvatar, dayKey, fmtDateTime, downloadJSON, copyText,
-  nombreReservado, marcoValido, REMOTE_ASSETS
+  nombreReservado, marcoValido, REMOTE_ASSETS, jsArg
 };
 })();

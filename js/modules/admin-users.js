@@ -61,28 +61,28 @@ A.TAB.comentarios = {
     document.getElementById('adm-comments').innerHTML = shown.slice(0, A.ui.cLimit).map(c => {
       const name = c.user || 'Usuario';
       const jsName = A.jsStr(name);
-      const id = esc(c.id), mod = esc(c.modId), uid = esc(c.ownerKey);
+      const id = FNF.jsArg(c.id), mod = FNF.jsArg(c.modId), uid = FNF.jsArg(c.ownerKey);
       return `
       <article class="rep-card glass" style="--rep:${c.isPinned ? 'var(--warn)' : 'var(--accent)'}">
         <div class="rep-head">
           ${A.avatar(c.ownerKey, name, c.avatar, 40)}
           <div class="grow"><b>${esc(name)} ${tags(c.ownerKey)}</b><small>${esc(c.date || '')} · ${fi('like', 13)} ${Number(c.likes) || 0}${c.isPinned ? ' · ' + fi('pin', 13) + ' Fijado' : ''}</small></div>
         </div>
-        <div class="rep-item" role="button" onclick="openModComments('${mod}', '${A.jsStr(A.allTitle(c.modId))}')">
+        <div class="rep-item" role="button" onclick="openModComments(${mod}, '${A.jsStr(A.allTitle(c.modId))}')">
           <img src="${esc(A.itemThumb(c.modId))}" alt="" loading="lazy"><span class="grow"><b>${esc(A.allTitle(c.modId))}</b><small>Toca para ver la conversación</small></span>
         </div>
         ${c.replyTo ? `<p class="adm-count" style="margin:0">${fi('reply', 14)} Respuesta a ${esc(((A.cache.comments || []).find(x => x.id === c.replyTo) || {}).user || 'un comentario borrado')}</p>` : ''}
         <p class="rep-text">${esc(c.text)}</p>
         <div class="adm-actions">
-          ${A.btn('send', 'Responder', `adminResponderComentario('${mod}', '${jsName}', '${id}')`, 'btn-soft')}
-          ${A.btn('pin', c.isPinned ? 'Desfijar' : 'Fijar', `adminPinComentario('${mod}', '${id}', ${!!c.isPinned})`)}
-          ${A.btn('mail', 'Mensaje privado', `adminResponder('${uid}', '${jsName}')`)}
-          ${A.btn('chat', 'Sus comentarios', `adminComentariosUsuario('${uid}')`)}
-          ${A.btn('user', 'Ver usuario', `adminVerUsuario('${uid}')`)}
-          ${A.btn('verified', isVerified(c.ownerKey) ? 'Quitar verificado' : 'Verificar', `adminVerificar('${uid}')`)}
+          ${A.btn('send', 'Responder', `adminResponderComentario(${mod}, '${jsName}', ${id})`, 'btn-soft')}
+          ${A.btn('pin', c.isPinned ? 'Desfijar' : 'Fijar', `adminPinComentario(${mod}, ${id}, ${!!c.isPinned})`)}
+          ${A.btn('mail', 'Mensaje privado', `adminResponder(${uid}, '${jsName}')`)}
+          ${A.btn('chat', 'Sus comentarios', `adminComentariosUsuario(${uid})`)}
+          ${A.btn('user', 'Ver usuario', `adminVerUsuario(${uid})`)}
+          ${A.btn('verified', isVerified(c.ownerKey) ? 'Quitar verificado' : 'Verificar', `adminVerificar(${uid})`)}
           ${A.btn('copy', 'Copiar', `adminCopiar(${esc(JSON.stringify(String(c.text || '')))})`)}
-          ${c.ownerKey !== window.MI_UID_ADMIN ? A.btn('ban', 'Banear', `openBanPanel('${uid}', '${jsName}')`) : ''}
-          ${A.btn('trash', 'Borrar', `adminBorrarComentario('${mod}', '${id}')`, 'btn-danger')}
+          ${c.ownerKey !== window.MI_UID_ADMIN ? A.btn('ban', 'Banear', `openBanPanel(${uid}, '${jsName}')`) : ''}
+          ${A.btn('trash', 'Borrar', `adminBorrarComentario(${mod}, ${id})`, 'btn-danger')}
         </div>
       </article>`;
     }).join('') || `<div class="empty-state">${fi('chat', 48)}<p>No hay comentarios con esos filtros.</p></div>`;
@@ -227,13 +227,13 @@ A.TAB.usuarios = {
         </div>
         ${isBanned(uid) ? `<p class="rep-text" style="border-color:var(--danger)">${fi('ban', 16)} Baneado: ${esc(ban.reason || '')} · termina ${fmtDateTime(ban.expiresAt)}</p>` : ''}
         <div class="adm-actions">
-          ${A.btn('mail', 'Mensaje', `adminResponder('${esc(uid)}', '${jsName}')`, 'btn-soft')}
-          ${A.btn('chat', 'Sus comentarios', `adminComentariosUsuario('${esc(uid)}')`)}
-          ${isMe ? '' : A.btn('verified', isVerified(uid) ? 'Quitar verificado' : 'Verificar', `adminVerificar('${esc(uid)}')`)}
-          ${A.btn('copy', 'Copiar UID', `adminCopiar('${esc(uid)}')`)}
-          ${u.correo ? A.btn('mail', 'Copiar correo', `adminCopiar('${esc(u.correo)}')`) : ''}
-          ${isMe ? '' : isBanned(uid) ? A.btn('check', 'Desbanear', `adminDesbanear('${esc(uid)}')`, 'btn') : A.btn('ban', 'Banear', `openBanPanel('${esc(uid)}', '${jsName}')`)}
-          ${isMe ? '' : A.btn('trash', 'Borrar cuenta', `adminBorrarCuenta('${esc(uid)}', '${jsName}')`, 'btn-danger')}
+          ${A.btn('mail', 'Mensaje', `adminResponder(${FNF.jsArg(uid)}, '${jsName}')`, 'btn-soft')}
+          ${A.btn('chat', 'Sus comentarios', `adminComentariosUsuario(${FNF.jsArg(uid)})`)}
+          ${isMe ? '' : A.btn('verified', isVerified(uid) ? 'Quitar verificado' : 'Verificar', `adminVerificar(${FNF.jsArg(uid)})`)}
+          ${A.btn('copy', 'Copiar UID', `adminCopiar(${FNF.jsArg(uid)})`)}
+          ${u.correo ? A.btn('mail', 'Copiar correo', `adminCopiar(${FNF.jsArg(u.correo)})`) : ''}
+          ${isMe ? '' : isBanned(uid) ? A.btn('check', 'Desbanear', `adminDesbanear(${FNF.jsArg(uid)})`, 'btn') : A.btn('ban', 'Banear', `openBanPanel(${FNF.jsArg(uid)}, '${jsName}')`)}
+          ${isMe ? '' : A.btn('trash', 'Borrar cuenta', `adminBorrarCuenta(${FNF.jsArg(uid)}, '${jsName}')`, 'btn-danger')}
         </div>
       </article>`;
     }).join('') || `<div class="empty-state">${fi('users', 48)}<p>Sin resultados.</p></div>`;
@@ -382,7 +382,7 @@ A.uidBorrado = (uid, name, nC = 0, nL = 0, nR = 0, nV = 0, bloqueado = true) => 
     <p class="popup-sub">Se borraron los datos de <b>${esc(name)}</b>${nC + nL + nR + nV ? ` (${nC} comentarios, ${nL} likes, ${nR} calificaciones y ${nV} votos)` : ''}.
       ${bloqueado ? 'Su correo queda bloqueado 6 meses y, cuando entre, verá su despedida con su archivo.' : '<b>Ojo:</b> no tenía correo guardado, así que no se pudo bloquear por 6 meses.'}</p>
     <label class="label">UID del usuario</label>
-    <div class="uid-box"><code>${esc(uid)}</code>${A.btn('copy', 'Copiar', `adminCopiar('${esc(uid)}')`, 'btn')}</div>
+    <div class="uid-box"><code>${esc(uid)}</code>${A.btn('copy', 'Copiar', `adminCopiar(${FNF.jsArg(uid)})`, 'btn')}</div>
     <ol class="uid-pasos">
       <li>Abre <b>console.firebase.google.com</b> → tu proyecto → <b>Authentication</b> → <b>Users</b>.</li>
       <li>Pega el UID en el buscador.</li>

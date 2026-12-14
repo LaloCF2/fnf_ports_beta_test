@@ -79,7 +79,7 @@ A.loadComments = async (force) => {
   if (A.cache.comments && !force) return A.cache.comments;
   try {
     const data = (await get(ref(db, 'mod_comments'))).val() || {};
-    A.cache.comments = Object.entries(data).flatMap(([modId, cs]) => Object.entries(cs || {}).map(([id, c]) => ({ modId, id, ...c })))
+    A.cache.comments = Object.entries(data).flatMap(([modId, cs]) => Object.entries(cs || {}).map(([id, c]) => ({ ...c, modId, id })))
       .sort((a, b) => b.id.localeCompare(a.id));
   } catch (err) { console.warn('Comentarios:', err.message); A.cache.comments = []; }
   return A.cache.comments;
@@ -292,7 +292,7 @@ A.TAB.resumen = {
     // Usuarios nuevos
     document.getElementById('adm-new-users').innerHTML = users ? Object.entries(users)
       .sort((a, b) => String(b[1].fechaRegistro || '').localeCompare(String(a[1].fechaRegistro || ''))).slice(0, 5)
-      .map(([uid, u]) => `<div class="list-item mini" role="button" onclick="adminVerUsuario('${esc(uid)}')">
+      .map(([uid, u]) => `<div class="list-item mini" role="button" onclick="adminVerUsuario(${FNF.jsArg(uid)})">
           ${A.avatar(uid, u.nombre, u.foto, 36)}<div class="grow"><h4>${esc(u.nombre || 'Usuario')}</h4><p>${fmtDateTime(u.fechaRegistro)}</p></div></div>`).join('')
       : `<p class="empty">Cargando…</p>`;
 
@@ -352,8 +352,8 @@ A.TAB.reportes = {
     <div id="adm-reports" class="rep-list"></div>`,
   list() {
     const L = live();
-    const broken = Object.entries(L.broken || {}).map(([id, b]) => ({ kind: 'broken', key: id, ts: b.timestamp || 0, ...b, modId: id }));
-    const tickets = Object.entries(A.cache.tickets).map(([key, tk]) => ({ kind: tk.type === 'report' ? 'report' : tk.type === 'cuenta' ? 'cuenta' : 'support', key, ts: tk.timestamp || 0, ...tk }));
+    const broken = Object.entries(L.broken || {}).map(([id, b]) => ({ ...b, kind: 'broken', key: id, ts: b.timestamp || 0, modId: id }));
+    const tickets = Object.entries(A.cache.tickets).map(([key, tk]) => ({ ...tk, kind: tk.type === 'report' ? 'report' : tk.type === 'cuenta' ? 'cuenta' : 'support', key, ts: tk.timestamp || 0 }));
     const all = [...broken, ...tickets].sort((a, b) => b.ts - a.ts);
     const counts = { todos: all.length, broken: broken.length, report: tickets.filter(x => x.kind === 'report').length, support: tickets.filter(x => x.kind === 'support').length, cuenta: tickets.filter(x => x.kind === 'cuenta').length };
     const f = A.ui.repFilter;
@@ -374,12 +374,12 @@ function card(x) {
   const uid = x.uid || '';
   const u = A.userOf(uid) || {};
   const name = x.kind === 'broken' ? (x.reportedBy || '¿?') : (x.user || u.nombre || '¿?');
-  const type = x.kind === 'broken' ? ['Link caído', 'var(--danger)', 'link'] : TICKET_TYPES[x.kind];
+  const type = x.kind === 'broken' ? ['Link caído', 'var(--danger)', 'link'] : (TICKET_TYPES[x.kind] || TICKET_TYPES.support);
   const reason = x.reason && REASON_LABEL[x.reason] ? A.pill(REASON_LABEL[x.reason], '#8a7f99') : '';
   const jsName = A.jsStr(name);
   const isBroken = !!(L.broken || {})[x.modId];
   const item = x.modId ? `
-    <div class="rep-item" role="button" onclick="openItemById('${esc(x.modId)}')">
+    <div class="rep-item" role="button" onclick="openItemById(${FNF.jsArg(x.modId)})">
       <img src="${esc(A.itemThumb(x.modId))}" alt="" loading="lazy">
       <span class="grow"><b>${esc(A.allTitle(x.modId))}</b><small>${A.kindLabel(x.modId)} · ${esc(x.modId)}</small></span>
       ${isBroken ? A.pill('Bloqueado', 'var(--danger)') : ''}
@@ -387,15 +387,15 @@ function card(x) {
 
   const actions = [];
   // Pidió borrar su cuenta: el botón de eliminar va primero y bien visible
-  if (x.kind === 'cuenta' && uid && uid !== window.MI_UID_ADMIN) actions.push(A.btn('trash', 'Eliminar su cuenta', `adminBorrarCuenta('${esc(uid)}', '${jsName}')`, 'btn-danger'));
-  if (uid) actions.push(A.btn('mail', 'Responder', `adminResponder('${esc(uid)}', '${jsName}', '${x.kind === 'broken' ? '' : esc(x.key)}')`, 'btn-soft'));
-  if (x.modId) actions.push(A.btn('eye', 'Ver', `openItemById('${esc(x.modId)}')`));
-  if (x.modId && isBroken) actions.push(A.btn('check', 'Reparar link', `fixBrokenLink('${esc(x.modId)}', true)`));
-  if (x.modId && !isBroken && x.kind === 'report') actions.push(A.btn('ban', 'Bloquear descarga', `adminMarcarCaido('${esc(x.modId)}')`));
-  if (uid) actions.push(A.btn('user', 'Ver usuario', `adminVerUsuario('${esc(uid)}')`));
+  if (x.kind === 'cuenta' && uid && uid !== window.MI_UID_ADMIN) actions.push(A.btn('trash', 'Eliminar su cuenta', `adminBorrarCuenta(${FNF.jsArg(uid)}, '${jsName}')`, 'btn-danger'));
+  if (uid) actions.push(A.btn('mail', 'Responder', `adminResponder(${FNF.jsArg(uid)}, '${jsName}', ${FNF.jsArg(x.kind === 'broken' ? '' : x.key)})`, 'btn-soft'));
+  if (x.modId) actions.push(A.btn('eye', 'Ver', `openItemById(${FNF.jsArg(x.modId)})`));
+  if (x.modId && isBroken) actions.push(A.btn('check', 'Reparar link', `fixBrokenLink(${FNF.jsArg(x.modId)}, true)`));
+  if (x.modId && !isBroken && x.kind === 'report') actions.push(A.btn('ban', 'Bloquear descarga', `adminMarcarCaido(${FNF.jsArg(x.modId)})`));
+  if (uid) actions.push(A.btn('user', 'Ver usuario', `adminVerUsuario(${FNF.jsArg(uid)})`));
   if (x.text) actions.push(A.btn('copy', 'Copiar', `adminCopiar(${esc(JSON.stringify(String(x.text)))})`));
-  if (uid && uid !== window.MI_UID_ADMIN) actions.push(A.btn('ban', 'Banear', `openBanPanel('${esc(uid)}', '${jsName}')`));
-  if (x.kind !== 'broken') actions.push(A.btn('check', 'Resuelto', `adminResolverTicket('${esc(x.key)}')`, 'btn'));
+  if (uid && uid !== window.MI_UID_ADMIN) actions.push(A.btn('ban', 'Banear', `openBanPanel(${FNF.jsArg(uid)}, '${jsName}')`));
+  if (x.kind !== 'broken') actions.push(A.btn('check', 'Resuelto', `adminResolverTicket(${FNF.jsArg(x.key)})`, 'btn'));
 
   return `
   <article class="rep-card glass" style="--rep:${type[1]}">

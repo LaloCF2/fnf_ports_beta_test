@@ -1,7 +1,7 @@
 // Todo lo que NO necesita Firebase: ajustes, partículas, compartir, galerías, RAM del celular, PWA.
 (() => {
 const { store, t, esc, vibrate, openPopup, closePopup, toast } = FNF;
-const APP_VERSION = window.APP_VERSION || 'v7.4.1';
+const APP_VERSION = window.APP_VERSION || 'v7.4.2';
 const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
 
 setText('footer-version', APP_VERSION);
@@ -164,7 +164,7 @@ window.abrirMisDescargas = () => {
     const d = FNF.itemOf(h.id);
     const kind = { mod: 'MOD', apk: t('Base', 'Engine'), script: 'Script' }[FNF.kindOf(h.id)];
     return `
-      <div class="list-item" role="button" style="animation-delay:${Math.min(i, 10) * 40}ms" onclick="closePopup('dl-history-popup'); openItemById('${esc(h.id)}')">
+      <div class="list-item" role="button" style="animation-delay:${Math.min(i, 10) * 40}ms" onclick="closePopup('dl-history-popup'); openItemById(${FNF.jsArg(h.id)})">
         <img src="${esc(d.img || (d.images || [])[0] || '')}" alt="" loading="lazy">
         <div class="grow"><h4>${esc(d.title)}</h4><p>${kind} · ${FNF.timeAgo(h.ts)}</p></div>
         ${FNF.fi('download', 20)}
@@ -238,7 +238,7 @@ function pintarGuia() {
     box.innerHTML = `
       <h3>${t('Tu base recomendada', 'Your recommended engine')}</h3>
       <p class="guide-sub">${t(`Con ${r.ram >= 8 ? '8 GB o más' : r.ram + ' GB'} puedes jugar <b>${r.total}</b> mods. La mayoría usan <b>${esc(r.engine)}</b>.`, `With ${r.ram >= 8 ? '8+ GB' : r.ram + ' GB'} you can play <b>${r.total}</b> mods. Most use <b>${esc(r.engine)}</b>.`)}</p>
-      ${r.base ? `<button class="guide-card" onclick="closePopup('guide-popup'); openApkInfo('${esc(r.base[0])}')">
+      ${r.base ? `<button class="guide-card" onclick="closePopup('guide-popup'); openApkInfo(${FNF.jsArg(r.base[0])})">
         <img src="${esc(r.base[1].img)}" alt="">
         <span class="grow"><strong>${esc(r.base[1].title)}</strong><small>${esc((r.base[1].version || '').split('\n')[0])}</small></span>
         ${FNF.fi('download', 22)}</button>` : ''}
@@ -249,7 +249,7 @@ function pintarGuia() {
       <h3>${t('¡Instala tu primer mod!', 'Install your first mod!')}</h3>
       <p class="guide-sub">${t('Estos son los más populares que corren en tu dispositivo:', 'These are the most popular ones that run on your device:')}</p>
       <div class="list">${r.top.map(([id, d]) => `
-        <div class="list-item" role="button" onclick="closePopup('guide-popup'); openModInfo('${esc(id)}')">
+        <div class="list-item" role="button" onclick="closePopup('guide-popup'); openModInfo(${FNF.jsArg(id)})">
           <img src="${esc(d.img)}" alt="" loading="lazy">
           <div class="grow"><h4>${esc(d.title)}</h4><p>${esc(d.ram || '')} · ${esc(d.size || '')}</p></div>
           ${FNF.fi('download', 20)}

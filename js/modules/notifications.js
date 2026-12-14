@@ -37,7 +37,7 @@ function render() {
         ${pending ? `<span class="status-tag" style="background:var(--warn)">⏰ ${t('Programado', 'Scheduled')}</span>` : ''}
         <p>${esc(n.texto)}</p>
         <small>${esc(n.fecha)}</small>
-        ${mod ? `<div class="row"><button class="btn btn-sm btn-soft" onclick="closePopup('panel-notificaciones'); openItemById('${esc(n.modId)}')">${icon('music', 'icon icon-sm')} ${esc(mod.title)}</button></div>` : ''}
+        ${mod ? `<div class="row"><button class="btn btn-sm btn-soft" onclick="closePopup('panel-notificaciones'); openItemById(${FNF.jsArg(n.modId)})">${icon('music', 'icon icon-sm')} ${esc(mod.title)}</button></div>` : ''}
       </div>`;
     }).join('');
   }
